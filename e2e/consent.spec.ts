@@ -1,0 +1,173 @@
+import { test, expect } from './fixtures';
+import type { Page } from '@playwright/test';
+
+const CONSENT_CHECKBOX = '我已了解以上数据处理方式和明文存储风险，同意继续使用 Auri。';
+const CONSENT_BUTTON = '我已了解并继续';
+
+async function accept(page: Page) {
+  await page.getByRole('checkbox', { name: CONSENT_CHECKBOX, exact: true }).check();
+  await page.getByRole('button', { name: CONSENT_BUTTON, exact: true }).click();
+}
+
+async function instrumentBrowserApis(page: Page) {
+  await page.addInitScript(() => {
+    const events: string[] = [];
+    Object.defineProperty(window, '__auriE2eEvents', { configurable: true, value: events });
+    try {
+      const factory = indexedDB;
+      const open = factory.open.bind(factory);
+      Object.defineProperty(factory, 'open', {
+        configurable: true,
+        value: (...args: Parameters<IDBFactory['open']>) => {
+          events.push('idb.open');
+          return open(...args);
+        },
+      });
+    } catch { /* instrumentation is best effort on restricted browser pages */ }
+    for (const [namespace, method] of [
+      ['tabs', 'query'],
+      ['tabs', 'get'],
+      ['tabs', 'captureVisibleTab'],
+      ['scripting', 'executeScript'],
+    ] as const) {
+      for (const apiName of ['chrome', 'browser']) {
+        try {
+          const api = Reflect.get(globalThis, apiName);
+          const target = api && typeof api === 'object' ? Reflect.get(api, namespace) : null;
+          const original = target && typeof target === 'object' ? Reflect.get(target, method) : null;
+          if (typeof original !== 'function' || !target || typeof target !== 'object') continue;
+          Reflect.set(target, method, (...args: unknown[]) => {
+            events.push(`${namespace}.${method}`);
+            return Reflect.apply(original, target, args);
+          });
+        } catch { /* instrumentation is best effort on restricted browser pages */ }
+      }
+    }
+  });
+}
+
+function events(page: Page) {
+  return page.evaluate(() => {
+    const value = Reflect.get(globalThis, '__auriE2eEvents');
+    return Array.isArray(value) && value.every(item => typeof item === 'string') ? value : [];
+  });
+}
+
+test.describe('data-use consent gate', () => {
+  test.use({ dataConsent: false });
+
+  test('cannot enter until the explicit checkbox is checked', async ({ extensionContext, extensionUrl }) => {
+    const page = await extensionContext.newPage();
+    await page.goto(extensionUrl);
+    const checkbox = page.getByRole('checkbox', { name: CONSENT_CHECKBOX, exact: true });
+    const continueButton = page.getByRole('button', { name: CONSENT_BUTTON, exact: true });
+    await expect(checkbox).toBeVisible();
+    await expect(continueButton).toBeDisabled();
+    await expect(page.getByRole('button', { name: '设置', exact: true })).toHaveCount(0);
+    await checkbox.check();
+    await expect(continueButton).toBeEnabled();
+    await expect(page.getByRole('button', { name: '设置', exact: true })).toHaveCount(0);
+  });
+
+  test('does not read vault or inspect tabs before consent', async ({ extensionContext, extensionUrl }) => {
+    const page = await extensionContext.newPage();
+    await instrumentBrowserApis(page);
+    await page.goto(extensionUrl);
+    await expect(page.getByRole('checkbox', { name: CONSENT_CHECKBOX, exact: true })).toBeVisible();
+    expect(await events(page)).toEqual([]);
+    await accept(page);
+    await expect.poll(() => events(page)).toContain('idb.open');
+    await expect.poll(() => events(page)).toContain('tabs.query');
+  });
+
+  test('keeps the import deep-link destination behind the gate', async ({ extensionContext, extensionUrl }) => {
+    const page = await extensionContext.newPage();
+    await page.goto(`${extensionUrl}?import=1`);
+    await expect(page.getByRole('checkbox', { name: CONSENT_CHECKBOX, exact: true })).toBeVisible();
+    await accept(page);
+    await expect(page).toHaveURL(`${extensionUrl}?import=1`);
+    await expect(page.getByRole('heading', { name: '导入密钥', exact: true })).toBeVisible();
+    await expect(page.getByLabel('密钥文本文件', { exact: true })).toBeVisible();
+  });
+
+  test('keeps the restore deep-link destination behind the gate', async ({ extensionContext, extensionUrl }) => {
+    const page = await extensionContext.newPage();
+    await page.goto(`${extensionUrl}?restore=1`);
+    await expect(page.getByRole('checkbox', { name: CONSENT_CHECKBOX, exact: true })).toBeVisible();
+    await accept(page);
+    await expect(page).toHaveURL(`${extensionUrl}?restore=1`);
+    await expect(page.getByRole('heading', { name: '恢复备份', exact: true })).toBeVisible();
+    await expect(page.getByLabel('Auri 备份文件', { exact: true })).toBeVisible();
+  });
+
+  test('persists an accepted decision across extension page reopen', async ({ extensionContext, extensionUrl }) => {
+    const first = await extensionContext.newPage();
+    await first.goto(extensionUrl);
+    await accept(first);
+    await first.close();
+    const reopened = await extensionContext.newPage();
+    await reopened.goto(extensionUrl);
+    await expect(reopened.getByRole('button', { name: '设置', exact: true })).toBeVisible();
+    await expect(reopened.getByRole('checkbox', { name: CONSENT_CHECKBOX, exact: true })).toHaveCount(0);
+  });
+
+  test('stays gated when consent storage cannot be written', async ({ extensionContext, extensionUrl }) => {
+    const page = await extensionContext.newPage();
+    await page.addInitScript(() => {
+      const nativeSetItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === 'auri-data-use-consent') throw new DOMException('blocked', 'QuotaExceededError');
+        return nativeSetItem.call(this, key, value);
+      };
+    });
+    await page.goto(extensionUrl);
+    await accept(page);
+    await expect(page.getByRole('checkbox', { name: CONSENT_CHECKBOX, exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: '设置', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('alert')).toContainText('无法保存确认状态');
+  });
+
+  test('does not start scan APIs when a direct scan deep link is gated', async ({ extensionContext, extensionUrl }) => {
+    const page = await extensionContext.newPage();
+    await instrumentBrowserApis(page);
+    await page.goto(extensionUrl.replace('/popup.html', '/scan.html?tab=1'));
+    await expect(page.getByRole('checkbox', { name: CONSENT_CHECKBOX, exact: true })).toBeVisible();
+    expect(await events(page)).toEqual([]);
+    await expect(page.getByRole('heading', { name: '从网页框选二维码', exact: true })).toHaveCount(0);
+  });
+
+  test('keeps existing local data untouched while consent is withdrawn', async ({ extensionContext, extensionUrl }) => {
+    const page = await extensionContext.newPage();
+    await page.goto(extensionUrl);
+    await accept(page);
+    await page.getByRole('button', { name: '设置', exact: true }).click();
+    await page.getByRole('button', { name: '添加密钥', exact: true }).click();
+    await page.getByLabel('密钥名称', { exact: true }).fill('Synthetic');
+    await page.getByLabel('设置密钥（Base32）', { exact: true }).fill('JBSWY3DPEHPK3PXP');
+    await page.getByRole('button', { name: '保存密钥', exact: true }).click();
+    await expect(page.getByText('密钥已保存。', { exact: true })).toBeVisible();
+    await page.evaluate(() => localStorage.removeItem('auri-data-use-consent'));
+    await page.reload();
+    await expect(page.getByRole('checkbox', { name: CONSENT_CHECKBOX, exact: true })).toBeVisible();
+    await expect(page.getByText('Synthetic', { exact: true })).toHaveCount(0);
+    await accept(page);
+    await expect(page.getByRole('button', { name: '填充 Synthetic 的验证码', exact: true })).toBeVisible();
+  });
+
+  test('keeps the gate keyboard-focusable and overflow-free at store widths and themes', async ({ extensionContext, extensionUrl }, testInfo) => {
+    const page = await extensionContext.newPage();
+    await page.goto(extensionUrl);
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await page.reload();
+      await expect(page.getByRole('checkbox', { name: CONSENT_CHECKBOX, exact: true })).toBeVisible();
+      await page.getByRole('checkbox', { name: CONSENT_CHECKBOX, exact: true }).focus();
+      await expect(page.getByRole('checkbox', { name: CONSENT_CHECKBOX, exact: true })).toBeFocused();
+      for (const width of [320, 377]) {
+        await page.setViewportSize({ width, height: 800 });
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        await page.screenshot({ path: testInfo.outputPath(`consent-${colorScheme}-${width}.png`), fullPage: true });
+      }
+    }
+  });
+});

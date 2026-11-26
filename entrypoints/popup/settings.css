@@ -1,0 +1,35 @@
+.settings { min-width: 0; padding: 4px 0 24px; }
+.settings-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.settings-nav { display: flex; gap: 4px; margin-bottom: 20px; border-bottom: 1px solid var(--line); }
+.settings-nav button { flex: 1; min-width: 0; min-height: 44px; padding: 10px 4px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.settings-nav button:hover:not(:disabled) { color: var(--teal); border-bottom-color: var(--line); }
+.settings-nav button[aria-current="page"] { border-bottom-color: var(--teal); color: var(--teal); font-weight: 650; cursor: default; opacity: 1; }
+.settings-content { min-width: 0; overflow-wrap: anywhere; }
+.settings-section-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.settings-section-heading { margin: 0; }
+.settings-section-header .text-button { min-height: 36px; }
+.settings-section-heading:focus { outline: none; }
+.settings button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+.settings-description, .settings-about p { font-size: 12px; line-height: 1.75; }
+.settings-preferences > label:first-of-type { margin-top: 0; }
+.settings-checkbox { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 8px 0 0; cursor: pointer; }
+.settings-checkbox input { width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; flex: none; accent-color: var(--teal); }
+.settings-checkbox:has(input:disabled) { cursor: not-allowed; opacity: .65; }
+.settings-checkbox:has(input:focus-visible) span { text-decoration: underline; text-underline-offset: 4px; }
+.settings-permissions { margin: 16px 0; }
+.settings-permissions > div { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.settings-permissions > div:first-child { padding-top: 0; }
+.settings-permissions dt { font-size: 12px; font-weight: 600; }
+.settings-permissions dt span { display: inline-block; margin-left: 4px; color: var(--teal); }
+.settings-permissions dd { margin: 6px 0 0; color: var(--muted); font-size: 11px; line-height: 1.75; }
+.settings-permission-button { min-height: 40px; margin-top: 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--teal); font-size: 12px; font-weight: 600; }
+.settings-permission-button:hover:not(:disabled) { background: var(--teal-soft); }
+.settings-about > p + p { margin-top: 12px; }
+.settings-about .notice p { font-size: 11px; }
+.key-manager > label { margin-top: 16px; }
+.key-delete { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); }
+.key-delete h4 { margin: 0; font-size: 12px; font-weight: 650; }
+.key-delete .hint { margin: 6px 0 8px; }
+.key-manager .danger-button { min-height: 40px; padding: 8px 0; border: 0; border-radius: 0; background: transparent; color: var(--error); font-size: 12px; font-weight: 600; }
+.key-manager .danger-button:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 4px; }
+.key-manager .danger-button:focus-visible { outline: 3px solid var(--error); outline-offset: 3px; }

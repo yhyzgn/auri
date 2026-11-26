@@ -1,0 +1,12 @@
+body { width: 560px; max-height: none; }
+.scan-shell { min-height: 100vh; padding-bottom: 24px; }
+.scan-shell h1 { font-size: 20px; line-height: 1.5; margin-bottom: 12px; }
+.scan-shell main > .hint { margin-bottom: 16px; }
+.scan-status { padding: 12px 0; font-size: 13px; line-height: 1.75; }
+.scan-preview { margin: 16px 0; padding: 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.scan-preview h2 { margin-bottom: 12px; }
+.scan-preview dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 20px; margin: 0 0 16px; font-size: 13px; line-height: 1.6; }
+.scan-preview dt { color: var(--muted); }
+.scan-preview dd { margin: 0; overflow-wrap: anywhere; }
+.scan-preview .hint { margin-bottom: 16px; }
+.scan-return { display: inline-flex; min-height: 40px; align-items: center; color: var(--teal); font-size: 13px; }

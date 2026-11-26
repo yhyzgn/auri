@@ -1,0 +1,13 @@
+node_modules/
+.wxt/
+.output/
+test-results/
+playwright-report/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crx
+*.log
+.DS_Store
