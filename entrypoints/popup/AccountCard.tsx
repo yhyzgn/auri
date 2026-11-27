@@ -14,6 +14,13 @@ export function AccountCard({ account, now, busy, onFill }: {
   const animations = useRef<Animation[]>([]);
   const [failedIcon, setFailedIcon] = useState<string | null>(null);
   const icon = accountIcon(account);
+  const iconHint = !icon
+    ? account.domains?.length
+      ? '未请求网站图标：通配符、多域名或无效规则无法确定唯一网站。请在设置 → 密钥中查看。'
+      : '未请求网站图标：名称未命中本地站点字典，且尚未配置网站域名。请在设置 → 密钥中查看；不会猜测任意网址。'
+    : failedIcon === icon
+      ? '网站图标加载失败，已显示首字母。网站可能未提供 /favicon.ico，或请求被网络、浏览器策略阻止；验证码不受影响。'
+      : '网站图标仅供辨认，不代表网站身份已经验证。';
   const duration = account.period * 1000;
   useEffect(() => {
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -61,7 +68,7 @@ export function AccountCard({ account, now, busy, onFill }: {
   return (
     <li className="account-card">
       <div className="account-heading">
-        <div className="account-avatar" aria-hidden="true">{icon && failedIcon !== icon ? <img src={icon} alt="" width="24" height="24" referrerPolicy="no-referrer" onError={() => setFailedIcon(icon)} /> : account.issuer.slice(0, 1).toLocaleUpperCase()}</div>
+        <div className="account-avatar" aria-hidden="true" title={iconHint}>{icon && failedIcon !== icon ? <img src={icon} alt="" width="24" height="24" referrerPolicy="no-referrer" onError={() => setFailedIcon(icon)} /> : account.issuer.slice(0, 1).toLocaleUpperCase()}</div>
         <div className="account-identity"><h3>{account.issuer}</h3>{account.label && <p>{account.label}</p>}</div>
       </div>
       <div className="code-row">

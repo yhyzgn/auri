@@ -137,12 +137,12 @@ test.describe('data-use consent gate', () => {
     await expect(page.getByRole('heading', { name: '从网页框选二维码', exact: true })).toHaveCount(0);
   });
 
-  test('requires renewed consent before favicon requests and preserves existing data', async ({ extensionContext, extensionUrl }) => {
+  test('requires renewed consent before mapped issuer favicon requests and preserves existing data', async ({ extensionContext, extensionUrl }) => {
     const page = await extensionContext.newPage();
     await page.goto(extensionUrl);
     const requests: string[] = [];
     const cdp = await extensionContext.newCDPSession(page);
-    await cdp.send('Fetch.enable', { patterns: [{ urlPattern: 'https://consent.example/*', resourceType: 'Image' }] });
+    await cdp.send('Fetch.enable', { patterns: [{ urlPattern: 'https://github.com/*', resourceType: 'Image' }] });
     cdp.on('Fetch.requestPaused', async ({ requestId, request }) => {
       requests.push(request.url);
       await cdp.send('Fetch.failRequest', { requestId, errorReason: 'Failed' });
@@ -150,22 +150,21 @@ test.describe('data-use consent gate', () => {
     await accept(page);
     await page.getByRole('button', { name: '设置', exact: true }).click();
     await page.getByRole('button', { name: '添加密钥', exact: true }).click();
-    await page.getByLabel('密钥名称', { exact: true }).fill('Synthetic');
+    await page.getByLabel('密钥名称', { exact: true }).fill('GitHub');
     await page.getByLabel('设置密钥（Base32）', { exact: true }).fill('JBSWY3DPEHPK3PXP');
-    await page.getByLabel('匹配网站（可选）', { exact: true }).fill('consent.example');
     await page.getByRole('button', { name: '保存密钥', exact: true }).click();
     await expect(page.getByText('密钥已保存。', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: '返回密钥', exact: true }).click();
     await expect.poll(() => requests.length).toBe(1);
     requests.length = 0;
-    await page.evaluate(() => localStorage.setItem('auri-data-use-consent', '2026-11-26'));
+    await page.evaluate(() => localStorage.setItem('auri-data-use-consent', '2026-11-27'));
     await page.reload();
     await expect(page.getByRole('checkbox', { name: CONSENT_CHECKBOX, exact: true })).toBeVisible();
-    await expect(page.getByText('Synthetic', { exact: true })).toHaveCount(0);
-    await expect(page.getByText('显示密钥卡片时', { exact: false })).toBeVisible();
+    await expect(page.getByText('GitHub', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('显示密钥卡片时', { exact: false })).toContainText('未配置域名');
     expect(requests).toEqual([]);
     await accept(page);
-    await expect(page.getByRole('button', { name: '填充 Synthetic 的验证码', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: '填充 GitHub 的验证码', exact: true })).toBeVisible();
     await expect.poll(() => requests.length).toBe(1);
   });
 

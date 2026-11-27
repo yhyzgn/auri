@@ -17,15 +17,15 @@ async function importCards(page: Page, extensionUrl: string) {
 
 const card = (page: Page, issuer: string) => page.locator('.account-card').filter({ has: page.getByRole('heading', { name: issuer, exact: true }) });
 
-test('loads direct site favicons only for configured domains and retains fallback on failures', async ({ extensionContext, extensionUrl }, testInfo) => {
+test('loads curated issuer icons without domain entry, preserves explicit precedence and retains failure diagnostics', async ({ extensionContext, extensionUrl }, testInfo) => {
   const page = await extensionContext.newPage();
-  const external: { url: string; referrer: string | undefined }[] = [];
+  const external: { url: string; referrer: string | undefined; method: string; postData: string | undefined }[] = [];
   // Chromium extension images need direct CDP interception; context.route aborts them before dispatch.
   const cdp = await extensionContext.newCDPSession(page);
   await cdp.send('Fetch.enable', { patterns: [{ urlPattern: 'https://*', resourceType: 'Image' }] });
   cdp.on('Fetch.requestPaused', async ({ requestId, request }) => {
-    external.push({ url: request.url, referrer: request.headers.Referer ?? request.headers.referer });
-    if (request.url === 'https://github.com/favicon.ico') {
+    external.push({ url: request.url, referrer: request.headers.Referer ?? request.headers.referer, method: request.method, postData: request.postData });
+    if (request.url === 'https://github.com/favicon.ico' || request.url === 'https://private.test/favicon.ico') {
       await cdp.send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'image/svg+xml' }],
         body: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24" fill="teal"/></svg>').toString('base64') });
     } else if (request.url === 'https://microsoft.com/favicon.ico') {
@@ -35,18 +35,36 @@ test('loads direct site favicons only for configured domains and retains fallbac
     }
   });
   await importCards(page, extensionUrl);
-  await expect(page.locator('.account-avatar img')).toHaveCount(0);
-  expect(external).toEqual([]);
+  await expect(card(page, 'GitHub').locator('img')).toHaveAttribute('src', 'https://github.com/favicon.ico');
+  await expect(card(page, 'Private').locator('.account-avatar')).toHaveAttribute('title', /名称未命中本地站点字典/);
+  await expect(card(page, 'GitHub').locator('.account-avatar')).not.toHaveAttribute('tabindex');
+  await expect.poll(() => external.length).toBe(3);
+  const initialRequests = external.length;
   await page.getByRole('button', { name: '设置', exact: true }).click();
+  await expect(page.getByLabel('网站域名', { exact: true })).toHaveAccessibleDescription(/本地站点字典/);
+  await expect(page.getByLabel('网站域名', { exact: true })).toHaveValue('');
+  await page.getByLabel('选择密钥', { exact: true }).selectOption({ label: 'GitHub · fixture' });
+  await page.getByLabel('网站域名', { exact: true }).fill('*.github.com\ngithub.com');
+  await page.getByRole('button', { name: '保存匹配网站', exact: true }).click();
+  await expect(page.locator('#edit-icon-hint code')).toHaveText('https://github.com/favicon.ico');
+  await expect(page.getByLabel('网站域名', { exact: true })).toHaveValue('*.github.com\ngithub.com');
+  expect(external).toHaveLength(initialRequests);
+  await page.getByRole('button', { name: '返回密钥', exact: true }).click();
+  await expect(card(page, 'GitHub').locator('img')).toHaveAttribute('src', 'https://github.com/favicon.ico');
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  const beforeSettings = external.length;
   for (const issuer of ['GitHub', 'Google', 'Microsoft']) {
     await page.getByLabel('选择密钥', { exact: true }).selectOption({ label: `${issuer} · fixture` });
-    await page.getByLabel('网站域名', { exact: true }).fill(`${issuer.toLowerCase()}.com`);
+    const domain = issuer === 'GitHub' ? 'private.test' : `${issuer.toLowerCase()}.com`;
+    await page.getByLabel('网站域名', { exact: true }).fill(domain);
     await page.getByRole('button', { name: '保存匹配网站', exact: true }).click();
     await expect(page.getByRole('button', { name: '保存匹配网站', exact: true })).toBeEnabled();
+    await expect(page.locator('#edit-icon-hint code')).toHaveText(`https://${domain}/favicon.ico`);
+    expect(external).toHaveLength(beforeSettings);
   }
   await page.getByRole('button', { name: '返回密钥', exact: true }).click();
   const icon = card(page, 'GitHub').locator('.account-avatar img');
-  await expect(icon).toHaveAttribute('src', 'https://github.com/favicon.ico');
+  await expect(icon).toHaveAttribute('src', 'https://private.test/favicon.ico');
   await expect(icon).toHaveAttribute('alt', '');
   await expect(icon).toHaveAttribute('referrerpolicy', 'no-referrer');
   await expect(icon).toHaveAttribute('width', '24');
@@ -57,10 +75,14 @@ test('loads direct site favicons only for configured domains and retains fallbac
     await expect(card(page, issuer).locator('.account-avatar')).toHaveText(issuer[0]!);
     await expect(card(page, issuer).locator('img')).toHaveCount(0);
   }
-  expect(external.map(request => request.url).sort()).toEqual([
-    'https://github.com/favicon.ico', 'https://google.com/favicon.ico', 'https://microsoft.com/favicon.ico',
+  for (const issuer of ['Google', 'Microsoft']) {
+    await expect(card(page, issuer).locator('.account-avatar')).toHaveAttribute('title', /网站图标加载失败/);
+  }
+  expect([...new Set(external.map(request => request.url))].sort()).toEqual([
+    'https://github.com/favicon.ico', 'https://google.com/favicon.ico', 'https://microsoft.com/favicon.ico', 'https://private.test/favicon.ico',
   ]);
   expect(external.every(request => request.referrer === undefined)).toBe(true);
+  expect(external.every(request => request.method === 'GET' && request.postData === undefined)).toBe(true);
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await page.getByRole('button', { name: '偏好设置', exact: true }).click();
   await page.getByLabel('紧凑排列', { exact: true }).check();
@@ -68,6 +90,32 @@ test('loads direct site favicons only for configured domains and retains fallbac
   await page.getByRole('button', { name: '返回密钥', exact: true }).click();
   await expect(card(page, 'GitHub').locator('.account-avatar img')).toHaveCSS('width', '20px');
   await page.screenshot({ path: testInfo.outputPath('account-icons-dark-compact.png'), fullPage: true });
+});
+
+test('uses domestic issuer aliases without domains and never selects icons from account labels or composite names', async ({ extensionContext, extensionUrl }) => {
+  const page = await extensionContext.newPage();
+  const requests: string[] = [];
+  const cdp = await extensionContext.newCDPSession(page);
+  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: 'https://*', resourceType: 'Image' }] });
+  cdp.on('Fetch.requestPaused', async ({ requestId, request }) => {
+    requests.push(request.url);
+    await cdp.send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'image/svg+xml' }],
+      body: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24" fill="teal"/></svg>').toString('base64') });
+  });
+  await page.goto(`${extensionUrl}?import=1`);
+  await page.getByLabel('密钥文本文件', { exact: true }).setInputFiles({
+    name: 'domestic.txt', mimeType: 'text/plain', buffer: Buffer.from(['阿里云', 'WeCom', 'Google Authenticator', 'Private'].map((issuer, index) =>
+      `otpauth://totp/${encodeURIComponent(issuer)}:GitHub?issuer=${encodeURIComponent(issuer)}&secret=JBSWY3DPEHPK3PXP&period=${30 + index}`).join('\n')),
+  });
+  await page.getByRole('button', { name: '导入', exact: true }).click();
+  await expect(page.locator('.account-card')).toHaveCount(4);
+  for (const [issuer, host] of [['阿里云', 'aliyun.com'], ['WeCom', 'work.weixin.qq.com']]) {
+    const image = card(page, issuer!).locator('img');
+    await expect(image).toHaveAttribute('src', `https://${host}/favicon.ico`);
+    await expect.poll(() => image.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  }
+  for (const issuer of ['Private', 'Google Authenticator']) await expect(card(page, issuer).locator('img')).toHaveCount(0);
+  expect(requests.sort()).toEqual(['https://aliyun.com/favicon.ico', 'https://work.weixin.qq.com/favicon.ico']);
 });
 
 test('falls back when a site redirects its favicon to a CSP-blocked HTTP image', async ({ extensionContext, extensionUrl }) => {
@@ -78,9 +126,13 @@ test('falls back when a site redirects its favicon to a CSP-blocked HTTP image',
   cdp.on('Log.entryAdded', ({ entry }) => {
     if (entry.text.includes('img-src')) violations.push(entry.text);
   });
-  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: 'https://blocked.example/*', resourceType: 'Image' }] });
-  cdp.on('Fetch.requestPaused', async ({ requestId }) => {
-    await cdp.send('Fetch.fulfillRequest', { requestId, responseCode: 302, responseHeaders: [{ name: 'Location', value: 'http://blocked.example/favicon.ico' }] });
+  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: 'https://*', resourceType: 'Image' }] });
+  cdp.on('Fetch.requestPaused', async ({ requestId, request }) => {
+    if (request.url === 'https://blocked.example/favicon.ico') {
+      await cdp.send('Fetch.fulfillRequest', { requestId, responseCode: 302, responseHeaders: [{ name: 'Location', value: 'http://blocked.example/favicon.ico' }] });
+    } else {
+      await cdp.send('Fetch.failRequest', { requestId, errorReason: 'Failed' });
+    }
   });
   await importCards(page, extensionUrl);
   await page.getByRole('button', { name: '设置', exact: true }).click();
@@ -96,6 +148,9 @@ test('falls back when a site redirects its favicon to a CSP-blocked HTTP image',
 
 test('animates between clock ticks, shows short-period colors and respects reduced motion and OTP boundaries', async ({ extensionContext, extensionUrl }, testInfo) => {
   const page = await extensionContext.newPage();
+  const cdp = await extensionContext.newCDPSession(page);
+  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: 'https://*', resourceType: 'Image' }] });
+  cdp.on('Fetch.requestPaused', async ({ requestId }) => { await cdp.send('Fetch.failRequest', { requestId, errorReason: 'Failed' }); });
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
   await importCards(page, extensionUrl);
   const github = card(page, 'GitHub');

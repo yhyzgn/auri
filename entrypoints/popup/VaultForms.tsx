@@ -1,4 +1,5 @@
 import { useEffect, useRef, type FormEvent } from 'react';
+import { accountIcon } from '../../lib/account-presentation';
 import type { Account } from '../../lib/types';
 
 type Submit = (event: FormEvent<HTMLFormElement>) => void;
@@ -29,7 +30,7 @@ export function AddAccountForm({ busy, onSubmit, onScan }: { busy: boolean; onSu
           <p className="hint">参数必须与服务提供的设置一致。</p>
           <label htmlFor="account-domains">匹配网站（可选）</label>
           <textarea id="account-domains" name="domains" rows={3} maxLength={26000} placeholder={'example.com\n*.example.com'} autoComplete="off" spellCheck={false} aria-describedby="account-domains-hint" />
-          <p id="account-domains-hint" className="hint">每行一个域名，可填写多个。*.example.com 匹配子域名，不含 example.com；留空则根据密钥名称自动匹配网站。</p>
+          <p id="account-domains-hint" className="hint">每行一个域名，可填写多个。*.example.com 匹配子域名，不含 example.com；留空则根据密钥名称自动匹配网站。图标优先使用唯一精确域名；没有规则或规则为通配符、多域名时，按名称完整匹配本地中外常用站点字典，命中后直接请求该站点图标，无需手填域名。字典不修改匹配规则，不使用备注或密钥，也不猜测未知名称的网址。</p>
           <button type="submit" className="primary full">{busy ? '正在保存…' : '保存密钥'}</button>
         </fieldset>
       </form>
@@ -79,6 +80,7 @@ export function DomainRulesForm({ account, busy, onSubmit }: {
   account: Account; busy: boolean; onSubmit: Submit;
 }) {
   const input = useRef<HTMLTextAreaElement>(null);
+  const icon = accountIcon(account);
   useEffect(() => { input.current?.focus(); }, []);
   return (
     <section className="panel" aria-labelledby="domains-heading">
@@ -87,8 +89,9 @@ export function DomainRulesForm({ account, busy, onSubmit }: {
       <form onSubmit={onSubmit}>
         <fieldset disabled={busy}>
           <label htmlFor="edit-domains">网站域名</label>
-          <textarea ref={input} id="edit-domains" name="domains" rows={4} maxLength={26000} defaultValue={account.domains?.join('\n') ?? ''} placeholder={'example.com\n*.example.com\nlogin.example.net'} autoComplete="off" spellCheck={false} aria-describedby="edit-domains-hint" />
+          <textarea ref={input} id="edit-domains" name="domains" rows={4} maxLength={26000} defaultValue={account.domains?.join('\n') ?? ''} placeholder={'example.com\n*.example.com\nlogin.example.net'} autoComplete="off" spellCheck={false} aria-describedby="edit-domains-hint edit-icon-hint" />
           <p id="edit-domains-hint" className="hint">每行一个域名，也可用逗号分隔。精确域名仅匹配自身；*.example.com 匹配各级子域名，不含主域名。不填网址协议、路径或端口。最多 100 条；填写后优先使用这些规则，留空恢复按密钥名称自动匹配。</p>
+          <p id="edit-icon-hint" className="hint">网站图标优先使用唯一精确域名，否则有效规则可回退到本地站点字典（仅完整名称别名匹配）。{icon ? <>当前已保存配置计划请求：<code>{icon}</code>。</> : '当前已保存配置不请求图标：名称未命中字典且没有唯一精确域名，或规则无效。'} 此处不会预览或请求图标；返回密钥列表后才可能请求，网站可观察请求信息。网络、浏览器策略或网站未提供此图标时显示首字母，不影响验证码；无需为图标改变需要保留的匹配规则，清空规则仍可能使用字典图标。</p>
           <button type="submit" className="primary full">{busy ? '正在保存…' : '保存匹配网站'}</button>
         </fieldset>
       </form>
