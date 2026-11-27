@@ -363,6 +363,7 @@ export default function App() {
     <div className="app-shell" data-compact={preferences.compact}>
       <header className="brand-header">
         <img className="brand-mark" src="/brand.svg" width="40" height="40" alt="Auri" />
+        {view === 'settings' && <h2 id="settings-heading">设置</h2>}
         <button ref={settingsButton} type="button" className="settings-button" aria-label={headerActionLabel} title={headerActionLabel} disabled={busy} onClick={view === 'settings' ? closePanel : openSettings}><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">{view === 'settings' ? <path d="m14 6-6 6 6 6M8 12h12" /> : <><path d="m10 3-.6 2.3-2 .9L5.2 5.5l-2 3.5 1.7 1.7v2.6L3.2 15l2 3.5 2.2-.7 2 .9L10 21h4l.6-2.3 2-.9 2.2.7 2-3.5-1.7-1.7v-2.6L20.8 9l-2-3.5-2.2.7-2-.9L14 3Z" /><circle cx="12" cy="12" r="3" /></>}</svg></button>
       </header>
       <main>
@@ -393,10 +394,10 @@ export default function App() {
           </section>}
         </Settings> : <>
           {phase === 'loading' && <section className="loading-state" role="status"><div className="loading-ring" aria-hidden="true" /><h2>正在读取本地密钥</h2><p className="muted">密钥仅保存在本地。</p></section>}
-          {phase === 'error' && <section className="panel"><h2>暂时无法打开本地存储</h2><p className="muted">这不代表密钥为空。可重新读取，或通过右上角设置从独立备份恢复。</p><button type="button" className="primary full" disabled={busy} onClick={() => void load()}>重新读取</button></section>}
-          {phase === 'ready' && legacy && <section className="panel"><h2>发现旧版加密保险库</h2><p className="muted">旧数据已保留。请通过右上角设置下载原备份，再重新导入密钥。</p></section>}
+          {phase === 'error' && <section className="panel"><h2>暂时无法打开本地存储</h2><p className="muted">这不代表密钥为空。可重新读取，或通过顶部设置从独立备份恢复。</p><button type="button" className="primary full" disabled={busy} onClick={() => void load()}>重新读取</button></section>}
+          {phase === 'ready' && legacy && <section className="panel"><h2>发现旧版加密保险库</h2><p className="muted">旧数据已保留。请通过顶部设置下载原备份，再重新导入密钥。</p></section>}
           {usable && <>
-            {!accounts.length ? <section className="empty-state"><h3>还没有本地密钥</h3><p>在右上角设置中添加或导入密钥。</p></section> : <ul className="account-list" aria-label="验证密钥">{filtered.map(account => <AccountCard key={account.id} account={account} now={now} busy={busy} onFill={fillAccount} />)}</ul>}
+            {!accounts.length ? <section className="empty-state"><h3>还没有本地密钥</h3><p>在顶部设置中添加或导入密钥。</p></section> : <ul className="account-list" aria-label="验证密钥">{filtered.map(account => <AccountCard key={account.id} account={account} now={now} busy={busy} onFill={fillAccount} />)}</ul>}
           </>}
         </>}
       </main>

@@ -1,5 +1,5 @@
 const CONSENT_KEY = 'auri-data-use-consent';
-const CONSENT_VERSION = '2026-11-26';
+const CONSENT_VERSION = '2026-11-27';
 
 export function readDataUseConsent(): boolean {
   try {

@@ -393,17 +393,56 @@ test('uses one management entry and keeps local keys without a required account 
   const page = await extensionContext.newPage();
   await page.setViewportSize({ width: 377, height: 600 });
   await page.goto(extensionUrl);
-  await expect(page.getByRole('button', { name: '设置', exact: true })).toHaveCount(1);
+  const settingsButton = page.getByRole('button', { name: '设置', exact: true });
+  await expect(settingsButton).toHaveCount(1);
+  async function expectHeaderLayout(inSettings: boolean) {
+    const heading = page.getByRole('heading', { name: '设置', exact: true });
+    await expect(heading).toHaveCount(inSettings ? 1 : 0);
+    const settings = page.getByRole('region', { name: '设置', exact: true });
+    await expect(settings).toHaveCount(inSettings ? 1 : 0);
+    if (inSettings) {
+      await expect(heading).toHaveAttribute('id', 'settings-heading');
+      await expect(settings).toHaveAttribute('aria-labelledby', 'settings-heading');
+    }
+    for (const width of [320, 377, 514]) {
+      await page.setViewportSize({ width, height: 600 });
+      const header = (await page.locator('.brand-header').boundingBox())!;
+      const logo = (await page.locator('.brand-mark').boundingBox())!;
+      const button = (await page.locator('.brand-header button').boundingBox())!;
+      expect(Math.abs(button.x + button.width - header.x - header.width)).toBeLessThanOrEqual(1);
+      expect(Math.abs(button.y + button.height / 2 - header.y - header.height / 2)).toBeLessThanOrEqual(1);
+      if (inSettings) {
+        const title = (await heading.boundingBox())!;
+        expect(Math.abs(title.x + title.width / 2 - header.x - header.width / 2)).toBeLessThanOrEqual(1);
+        expect(Math.abs(title.y + title.height / 2 - header.y - header.height / 2)).toBeLessThanOrEqual(1);
+        expect(logo.x + logo.width).toBeLessThanOrEqual(title.x);
+        expect(title.x + title.width).toBeLessThanOrEqual(button.x);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    }
+    await page.setViewportSize({ width: 377, height: 600 });
+  }
+  await expectHeaderLayout(false);
   await expect(page.getByRole('button', { name: '添加密钥', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await page.keyboard.press('Tab');
+  await expect(settingsButton).toBeFocused();
+  await expect(settingsButton).toHaveCSS('outline-style', 'solid');
+  await page.keyboard.press('Enter');
+  await expectHeaderLayout(true);
+  await expect(page.getByRole('heading', { name: '密钥管理', exact: true })).toBeFocused();
+  await expect(page.getByRole('region', { name: '设置', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '添加密钥', exact: true })).toHaveCount(1);
   await page.getByRole('button', { name: '添加密钥', exact: true }).click();
   await expect(page.getByRole('button', { name: '添加密钥', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '返回设置', exact: true })).toHaveCount(1);
   await expect(page.getByRole('button', { name: '取消', exact: true })).toHaveCount(0);
+  await expectHeaderLayout(true);
   await expect(page.getByLabel('备注（可选）', { exact: true })).not.toHaveAttribute('required');
   await page.getByRole('button', { name: '返回设置', exact: true }).click();
+  await expect(page.getByRole('button', { name: '返回密钥', exact: true })).toBeFocused();
   await page.getByRole('button', { name: '返回密钥', exact: true }).click();
+  await expect(settingsButton).toBeFocused();
+  await expectHeaderLayout(false);
   await add(page, '');
   await add(page, 'keep-this-note');
   await expect(page.getByRole('listitem')).toHaveCount(2);
@@ -434,4 +473,8 @@ test('uses one management entry and keeps local keys without a required account 
   await page.reload();
   await expect(page.getByRole('listitem')).toHaveCount(1);
   await expect(page.getByRole('button', { name: '填充 Synthetic · keep-this-note 的验证码', exact: true })).toBeVisible();
+  for (const destination of ['settings', 'import', 'restore']) {
+    await page.goto(`${extensionUrl}?${destination}=1`);
+    await expectHeaderLayout(true);
+  }
 });

@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { generateTotp } from '../../lib/otp';
+import { accountIcon, countdown } from '../../lib/account-presentation';
 import type { Account } from '../../lib/types';
 
 export function AccountCard({ account, now, busy, onFill }: {
@@ -8,6 +9,43 @@ export function AccountCard({ account, now, busy, onFill }: {
 }) {
   const slot = Math.floor(now / (account.period * 1000));
   const [result, setResult] = useState<{ slot: number; code: string; failed: boolean } | null>(null);
+  const progress = useRef<SVGCircleElement>(null);
+  const countdownElement = useRef<HTMLDivElement>(null);
+  const animations = useRef<Animation[]>([]);
+  const [failedIcon, setFailedIcon] = useState<string | null>(null);
+  const icon = accountIcon(account);
+  const duration = account.period * 1000;
+  useEffect(() => {
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => {
+      for (const animation of animations.current) animation.cancel();
+      animations.current = [];
+      if (!reducedMotion.matches && progress.current && countdownElement.current) {
+        const timing = { duration, iterations: Infinity, easing: 'linear' };
+        animations.current = [
+          progress.current.animate([{ strokeDashoffset: 0 }, { strokeDashoffset: 100 }], timing),
+          countdownElement.current.animate([
+            { color: 'var(--teal)', offset: 0, easing: 'steps(1, end)' },
+            { color: 'var(--countdown-warning)', offset: 2 / 3, easing: 'steps(1, end)' },
+            { color: 'var(--error)', offset: 5 / 6 },
+            { color: 'var(--error)', offset: 1 },
+          ], timing),
+        ];
+        for (const animation of animations.current) animation.currentTime = Date.now() % duration;
+      }
+    };
+    update();
+    reducedMotion.addEventListener('change', update);
+    return () => {
+      reducedMotion.removeEventListener('change', update);
+      for (const animation of animations.current) animation.cancel();
+      animations.current = [];
+    };
+  }, [duration]);
+  useEffect(() => {
+    // Re-anchor to wall time after throttling or a system-clock change.
+    for (const animation of animations.current) animation.currentTime = Date.now() % duration;
+  }, [now, duration]);
   useEffect(() => {
     let cancelled = false;
     void generateTotp(account, slot * account.period * 1000).then(
@@ -17,13 +55,13 @@ export function AccountCard({ account, now, busy, onFill }: {
     return () => { cancelled = true; };
   }, [account, slot]);
   const current = result?.slot === slot ? result : null;
-  const remaining = account.period - Math.floor(now / 1000) % account.period;
+  const { remaining, offset, tone } = countdown(now, account.period);
   const code = current?.code ?? '';
   const displayCode = code || '······';
   return (
     <li className="account-card">
       <div className="account-heading">
-        <div className="account-avatar" aria-hidden="true">{account.issuer.slice(0, 1).toLocaleUpperCase()}</div>
+        <div className="account-avatar" aria-hidden="true">{icon && failedIcon !== icon ? <img src={icon} alt="" width="24" height="24" referrerPolicy="no-referrer" onError={() => setFailedIcon(icon)} /> : account.issuer.slice(0, 1).toLocaleUpperCase()}</div>
         <div className="account-identity"><h3>{account.issuer}</h3>{account.label && <p>{account.label}</p>}</div>
       </div>
       <div className="code-row">
@@ -31,8 +69,8 @@ export function AccountCard({ account, now, busy, onFill }: {
           <span className="otp-code" aria-hidden="true">{current?.failed ? '生成失败' : displayCode}</span>
           <span id={`code-${account.id}`} className="sr-only">{current?.failed ? '验证码生成失败' : code ? `验证码 ${code}` : '正在生成验证码'}</span>
         </button>
-        <div className={`countdown${remaining <= 5 ? ' ending' : ''}`}>
-          <svg viewBox="0 0 36 36" aria-hidden="true"><circle className="countdown-track" cx="18" cy="18" r="15" /><circle className="countdown-value" cx="18" cy="18" r="15" pathLength="100" strokeDasharray={`${remaining / account.period * 100} 100`} /></svg>
+        <div ref={countdownElement} className="countdown" data-tone={tone}>
+          <svg viewBox="0 0 36 36" aria-hidden="true"><circle className="countdown-track" cx="18" cy="18" r="15" /><circle ref={progress} className="countdown-value" cx="18" cy="18" r="15" pathLength="100" strokeDasharray="100 100" style={{ strokeDashoffset: offset }} /></svg>
           <span aria-hidden="true">{remaining}</span><span className="sr-only">{remaining} 秒后更新</span>
         </div>
       </div>

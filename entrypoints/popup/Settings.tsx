@@ -64,9 +64,6 @@ export function Settings({ preferences, busy, onPreferencesChange, management, m
 
   return (
     <section className="settings" aria-labelledby="settings-heading">
-      <div className="settings-header">
-        <h2 id="settings-heading">设置</h2>
-      </div>
       <nav className="settings-nav" aria-label="设置分类">
         {sections.map(({ name, label }) => (
           <button key={name} type="button" aria-label={name} title={name} aria-current={section === name ? 'page' : undefined}
@@ -139,6 +136,7 @@ export function Settings({ preferences, busy, onPreferencesChange, management, m
           <div className="settings-about">
             <p><strong>Auri</strong> <span className="muted">版本 {browser.runtime.getManifest().version}</span></p>
             <p>本地密钥验证器，无需注册、登录或主密码，离线生成验证码。密钥和偏好设置默认保存在本机浏览器资料中，Auri 不会主动上传或云同步；导出的备份由你自行保管。</p>
+            <p>密钥卡片可能向你配置的网站通过 HTTPS 请求 favicon 图标，不使用代理。网站及其重定向服务器可观察请求、IP 地址、时间、浏览器信息及浏览器允许的 Cookie；不发送密钥、验证码、名称、备注或来源网址。图标加载失败不影响离线生成验证码，图标不代表网站身份已验证。</p>
             <p>点击验证码会尝试填入当前页面的验证码输入框；无法填充时静默复制到剪贴板。填充时检查表单控件与关联标签，不采集其他网页正文，不把网页原有表单值回传扩展或上传。</p>
             <p>框选二维码后，临时截取当前可见网页，仅在扩展内识别选区；截图不保存、不上传。识别成功后先核对服务与验证参数，再由你确认保存密钥。</p>
             <aside className="notice" aria-label="明文存储风险">
