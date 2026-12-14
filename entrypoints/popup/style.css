@@ -1,21 +1,21 @@
 :root {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
-  color: #1d3533;
-  background: #e9eeeb;
+  color: var(--text);
+  background: #efebf4;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   color-scheme: light;
-  --base: #f7f8f4;
+  --base: #fcf9ff;
   --surface: #ffffff;
-  --text: #1d3533;
-  --muted: #62736d;
-  --line: #dce4dd;
-  --teal: #15564d;
-  --teal-hover: #10453e;
-  --teal-soft: #eaf0e9;
-  --gold: #9a7a3e;
-  --gold-soft: #f2eee2;
+  --text: #30253e;
+  --muted: #655970;
+  --line: #e1d9ea;
+  --teal: #725495;
+  --teal-hover: #5d407e;
+  --teal-soft: #f1eafa;
+  --gold: #8951a8;
+  --gold-soft: #f7ecfc;
   --error: #8f302b;
   --countdown-warning: #a34b0b;
   --error-soft: #fff1eb;
@@ -146,18 +146,17 @@ input[type="file"]::file-selector-button { padding: 6px 8px; margin-right: 7px; 
 }
 :root[data-theme="dark"] {
     color-scheme: dark;
-    background: #111e1b;
-    color: #e2eae3;
-    --base: #182622;
-    --surface: #20312c;
-    --text: #e2eae3;
-    --muted: #a4b7ac;
-    --line: #384b41;
-    --teal: #a2d1bc;
-    --teal-hover: #85bda6;
-    --teal-soft: #293f34;
-    --gold: #c0a76c;
-    --gold-soft: #353428;
+    background: #17131e;
+    --base: #201a2a;
+    --surface: #2a2335;
+    --text: #f3eef9;
+    --muted: #c1b5d0;
+    --line: #4d415e;
+    --teal: #ceb1f0;
+    --teal-hover: #dfc6fd;
+    --teal-soft: #3c2f50;
+    --gold: #e3b4fa;
+    --gold-soft: #412d4a;
     --error: #f2aca0;
     --countdown-warning: #ffb16a;
     --error-soft: #452a28;
@@ -180,4 +179,4 @@ a[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
 .app-shell[data-compact="true"] .code-row { margin-top: 6px; }
 .app-shell[data-compact="true"] .account-avatar { width: 27px; height: 27px; }
 .app-shell[data-compact="true"] .account-avatar img { width: 20px; height: 20px; }
-:root[data-theme="dark"] .primary { background: var(--teal); color: var(--base); border-color: var(--teal); }
+:root[data-theme="dark"] .primary { color: var(--base); }

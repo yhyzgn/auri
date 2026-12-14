@@ -1,1 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><rect width="128" height="128" rx="30" fill="#164d4a"/><path d="M29 87 55 35c4-8 14-8 18 0l26 52" fill="none" stroke="#f4f7f5" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M44 72h40" stroke="#d5b976" stroke-width="8" stroke-linecap="round"/><circle cx="64" cy="98" r="4" fill="#d5b976"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-labelledby="auri-title">
+  <title id="auri-title">Auri</title>
+  <rect width="128" height="128" rx="30" fill="#725495"/>
+  <g fill="#FCF9FF">
+    <g id="finder">
+      <rect x="20" y="20" width="32" height="32" rx="7" fill="none" stroke="#FCF9FF" stroke-width="8"/>
+      <rect x="32" y="32" width="8" height="8" rx="2"/>
+    </g>
+    <use href="#finder" x="56"/>
+    <use href="#finder" y="56"/>
+    <rect x="96" y="72" width="16" height="8" rx="2"/>
+    <rect x="72" y="96" width="8" height="16" rx="2"/>
+  </g>
+  <g fill="#E3B4FA">
+    <rect x="72" y="72" width="16" height="16" rx="4"/>
+    <path d="M104 90Q104 88 106 88H110Q112 88 112 90V101Q112 112 101 112H90Q88 112 88 110V106Q88 104 90 104H101Q104 104 104 101Z"/>
+  </g>
+</svg>

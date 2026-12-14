@@ -179,7 +179,8 @@ test('animates between clock ticks, shows short-period colors and respects reduc
     }
     return [...observed];
   });
-  expect(colors).toEqual(expect.arrayContaining(['rgb(21, 86, 77)', 'rgb(163, 75, 11)', 'rgb(143, 48, 43)']));
+  const codeColor = await github.locator('.code-button').evaluate(button => getComputedStyle(button).color);
+  expect(colors).toEqual(expect.arrayContaining([codeColor, 'rgb(163, 75, 11)', 'rgb(143, 48, 43)']));
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect.poll(() => github.locator('.countdown').evaluate(element => element.getAnimations({ subtree: true }).length)).toBe(0);
   await page.clock.setFixedTime(new Date(20_000));

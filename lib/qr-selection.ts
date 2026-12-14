@@ -38,21 +38,21 @@ export async function selectQrRegion(lease: string): Promise<QrSelection | 'supe
   style.textContent = `
     dialog { position:fixed; inset:0; box-sizing:border-box; width:100vw; height:100vh;
       max-width:none; max-height:none; margin:0; padding:0; border:0; overflow:hidden;
-      background:transparent; color:#17201c; font:14px/1.5 system-ui,sans-serif;
+      background:transparent; color:#30253e; font:14px/1.5 system-ui,sans-serif;
       cursor:crosshair; touch-action:none; overscroll-behavior:none; color-scheme:light; }
     dialog::backdrop { background:transparent; }
     .tools { position:absolute; top:16px; left:50%; transform:translateX(-50%);
       box-sizing:border-box; width:max-content; max-width:calc(100% - 32px);
-      padding:12px 16px; background:#fff; border:1px solid #52665a; border-radius:8px;
+      padding:12px 16px; background:#fcf9ff; border:1px solid #725495; border-radius:8px;
       box-shadow:0 2px 12px #0004; cursor:default; }
     p { margin:0 0 4px; }
-    button { padding:6px 16px; border:1px solid #52665a; border-radius:4px;
-      background:#fff; color:#17201c; font:inherit; cursor:pointer; }
-    button:focus-visible { outline:3px solid #176b43; outline-offset:2px; }
+    button { padding:6px 16px; border:1px solid #725495; border-radius:4px;
+      background:#fff; color:#30253e; font:inherit; cursor:pointer; }
+    button:focus-visible { outline:3px solid #8951a8; outline-offset:2px; }
     .cursor,.rectangle { position:absolute; box-sizing:border-box; pointer-events:none;
       border:2px solid #fff; outline:1px solid #000; }
     .cursor { width:12px; height:12px; transform:translate(-50%,-50%); border-radius:50%; }
-    .rectangle { background:#176b4314; }
+    .rectangle { background:#72549514; }
   `;
   const dialog = document.createElement('dialog');
   dialog.tabIndex = -1;
