@@ -3,18 +3,21 @@ import type { BrowserContext, Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-const secret = 'JBSWY3DPEHPK3PXP';
-
-async function addSyntheticAccount(page: Page) {
+async function addSyntheticAccount(page: Page, issuer: string, label: string, fixture: string, eightDigits = false) {
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await page.getByRole('button', { name: '添加密钥', exact: true }).click();
-  await page.getByLabel('密钥名称', { exact: true }).fill('Store Demo');
-  await page.getByLabel('备注（可选）', { exact: true }).fill('Public fixture');
-  await page.getByLabel('设置密钥（Base32）', { exact: true }).fill(secret);
+  await page.getByLabel('密钥名称', { exact: true }).fill(issuer);
+  await page.getByLabel('备注（可选）', { exact: true }).fill(label);
+  await page.getByLabel('设置密钥（Base32）', { exact: true }).fill(fixture.repeat(16));
+  if (eightDigits) {
+    await page.getByText('验证参数', { exact: true }).click();
+    await page.getByLabel('位数', { exact: true }).selectOption('8');
+    await page.getByLabel('周期（秒）', { exact: true }).fill('60');
+  }
   await page.getByRole('button', { name: '保存密钥', exact: true }).click();
   await expect(page.getByText('密钥已保存。', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '返回密钥', exact: true }).click();
-  await expect(page.getByRole('button', { name: '填充 Store Demo · Public fixture 的验证码', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: `填充 ${issuer} · ${label} 的验证码`, exact: true })).toHaveAccessibleDescription(eightDigits ? /^验证码 \d{8}$/ : /^验证码 \d{6}$/);
 }
 
 async function qrSite(context: BrowserContext) {
@@ -49,7 +52,10 @@ test('generates durable store screenshots from the real extension UI', async ({ 
   const home = await extensionContext.newPage();
   await home.setViewportSize({ width: 1280, height: 800 });
   await home.goto(extensionUrl);
-  await addSyntheticAccount(home);
+  await addSyntheticAccount(home, '星河邮箱', '个人', 'A');
+  await addSyntheticAccount(home, 'Northwind', '设计团队', 'B', true);
+  await addSyntheticAccount(home, 'Store Demo', 'Public fixture', 'C');
+  await addSyntheticAccount(home, '云端相册', '家庭共享', 'D');
   await home.screenshot({ path: resolve(output, 'home.png') });
 
   await home.getByRole('button', { name: '设置', exact: true }).click();
@@ -59,6 +65,9 @@ test('generates durable store screenshots from the real extension UI', async ({ 
   await expect(home.getByRole('heading', { name: '导入密钥', exact: true })).toBeVisible();
   await expect(home.getByRole('link', { name: '导入密钥', exact: true })).toBeVisible();
   await expect(home.getByRole('link', { name: '恢复备份', exact: true })).toBeVisible();
+  await expect(home.getByRole('link', { name: '远程备份', exact: true })).toBeVisible();
+  await expect(home.getByRole('button', { name: '导出 TXT', exact: true })).toBeEnabled();
+  await expect(home.getByRole('button', { name: '导出 JSON', exact: true })).toBeEnabled();
   await home.screenshot({ path: resolve(output, 'settings.png') });
 
   const site = await qrSite(extensionContext);

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { browser } from 'wxt/browser';
 import { createAccount, generateTotp } from '../../lib/otp';
-import { mergeImportedAccounts, parseOtpText } from '../../lib/import';
+import { mergeImportedAccounts, parseImportFile, serializeOtpText } from '../../lib/import';
 import { readVault, recoverVault, writeVault } from '../../lib/storage';
 import { parseBackup, serializeBackup } from '../../lib/vault';
 import type { Account, Algorithm, VaultRecord } from '../../lib/types';
@@ -10,15 +10,17 @@ import { fillOtpInput } from '../../lib/fill';
 import { DEFAULT_PREFERENCES, readPreferences, writePreferences, type Preferences } from '../../lib/preferences';
 import { Settings } from './Settings';
 import { AccountCard } from './AccountCard';
-import { AddAccountForm, DomainRulesForm, ImportForm, RestoreForm } from './VaultForms';
+import { RemoteBackup } from './RemoteBackup';
+import { AddAccountForm, EditAccountForm, ImportForm, RestoreForm } from './VaultForms';
 
 const MAX_FILE_BYTES = 1024 * 1024;
 
-function downloadJson(text: string, prefix: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+function downloadFile(text: string, prefix: string, format: 'json' | 'txt') {
+  const type = format === 'json' ? 'application/json' : 'text/plain;charset=utf-8';
+  const url = URL.createObjectURL(new Blob([text], { type }));
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = `${prefix}-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+  anchor.download = `${prefix}-${new Date().toISOString().replace(/[:.]/g, '-')}.${format}`;
   document.body.append(anchor);
   try { anchor.click(); }
   finally {
@@ -34,28 +36,62 @@ async function readTextFile(file: File, label: string) {
   catch { throw new Error(`${label}必须使用 UTF-8 编码。`); }
 }
 
+function AccountList({ accounts, busy, onFill }: { accounts: Account[]; busy: boolean; onFill: (account: Account) => void }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(timer);
+  }, []);
+  return (
+    <ul className="account-list" aria-label="验证密钥">
+      {accounts.map(account => <AccountCard key={account.id} account={account} now={now} busy={busy} onFill={onFill} />)}
+    </ul>
+  );
+}
+
+function accountFields(data: FormData) {
+  const issuer = String(data.get('issuer') ?? '').trim();
+  if (!issuer) throw new Error('请填写密钥名称。');
+  return { issuer, label: String(data.get('label') ?? '').trim(), domains: parseDomainRules(String(data.get('domains') ?? '')) };
+}
+
+const transferPanels = ['import', 'restore', 'remote'] as const;
+type Panel = 'add' | typeof transferPanels[number] | null;
+
+function TransferLink({ panel, label, hint, disabled }: {
+  panel: typeof transferPanels[number]; label: string; hint: string; disabled: boolean;
+}) {
+  return (
+    <div className={`transfer-row${panel === 'restore' ? ' replace-row' : ''}`}>
+      <h3><a href={`popup.html?${panel}=1`} target="_blank" rel="noopener" aria-disabled={disabled}
+        aria-describedby={`${panel}-description`} onClick={event => { if (disabled) event.preventDefault(); }}>{label}</a></h3>
+      <p className="hint" id={`${panel}-description`}>{hint}</p>
+    </div>
+  );
+}
+
 export default function App() {
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
   const [stored, setStored] = useState<VaultRecord | null>(null);
   const storedRef = useRef<VaultRecord | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(true);
   const busyRef = useRef(false);
   const alive = useRef(true);
   const epoch = useRef(0);
-  const [panel, setPanel] = useState<'add' | 'import' | 'restore' | null>(() => {
+  const [panel, setPanel] = useState<Panel>(() => {
     const params = new URLSearchParams(window.location.search);
-    return params.get('import') === '1' ? 'import' : params.get('restore') === '1' ? 'restore' : null;
+    return transferPanels.find(key => params.get(key) === '1') ?? null;
   });
   const [view, setView] = useState<'accounts' | 'settings'>(() =>
-    ['import', 'restore', 'settings'].some(key => new URLSearchParams(window.location.search).get(key) === '1') ? 'settings' : 'accounts');
+    panel || new URLSearchParams(window.location.search).get('settings') === '1' ? 'settings' : 'accounts');
   const [preferences, setPreferences] = useState<Preferences>(DEFAULT_PREFERENCES);
   const [site, setSite] = useState<{ host: string | null; tabId: number | null }>({ host: null, tabId: null });
   const [scope, setScope] = useState<'site' | 'all'>('site');
   const [selectedId, setSelectedId] = useState('');
-  const [now, setNow] = useState(Date.now());
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const settingsButton = useRef<HTMLButtonElement>(null);
+  const feedback = useRef<HTMLDivElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const legacy = stored && !('format' in stored) ? stored : null;
   const accounts = stored && 'accounts' in stored ? stored.accounts : [];
@@ -66,14 +102,14 @@ export default function App() {
     return alive.current && epoch.current === ticket;
   }
 
-  async function perform(action: (ticket: number) => Promise<void>) {
+  async function perform<T>(action: (ticket: number) => Promise<T>) {
     if (busyRef.current || !valid(epoch.current)) return;
     const ticket = epoch.current;
     busyRef.current = true;
     setBusy(true);
     setError('');
     setNotice('');
-    try { await action(ticket); }
+    try { return await action(ticket); }
     catch (cause) {
       if (valid(ticket)) setError(cause instanceof Error ? cause.message : '操作未完成，请重试。');
     } finally {
@@ -111,12 +147,10 @@ export default function App() {
     void load();
     try { setPreferences(readPreferences()); }
     catch (cause) { setError(cause instanceof Error ? cause.message : '无法读取偏好设置。'); }
-    const timer = window.setInterval(() => setNow(Date.now()), 250);
     return () => {
       alive.current = false;
       epoch.current += 1;
       storedRef.current = null;
-      window.clearInterval(timer);
     };
   }, []);
 
@@ -159,6 +193,10 @@ export default function App() {
 
   useEffect(() => { setScope('site'); }, [site.host]);
 
+  useEffect(() => {
+    if (error || notice) feedback.current?.scrollIntoView({ block: 'nearest' });
+  }, [error, notice]);
+
   function savePreferences(next: Preferences) {
     if (busyRef.current) return;
     try {
@@ -169,8 +207,13 @@ export default function App() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : '偏好设置未能保存。'); }
   }
 
+  function clearFeedback() {
+    setNotice('');
+    if (phase !== 'error') setError('');
+  }
+
   function openSettings() {
-    setPanel(null);
+    clearFeedback();
     setView('settings');
   }
 
@@ -212,10 +255,9 @@ export default function App() {
     const data = new FormData(form);
     void perform(async ticket => {
       const account = createAccount({
-        issuer: String(data.get('issuer') ?? ''), label: String(data.get('label') ?? ''),
-        secret: String(data.get('secret') ?? ''), algorithm: String(data.get('algorithm')) as Algorithm,
+        ...accountFields(data), secret: String(data.get('secret') ?? ''),
+        algorithm: String(data.get('algorithm')) as Algorithm,
         digits: Number(data.get('digits')) as 6 | 8, period: Number(data.get('period')),
-        domains: parseDomainRules(String(data.get('domains') ?? '')),
       });
       if (!await persist([...accounts, account], ticket)) return;
       form.reset();
@@ -238,15 +280,15 @@ export default function App() {
     });
   }
 
-  function submitDomains(event: FormEvent<HTMLFormElement>) {
+  function submitChanges(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!usable || !selected) return;
-    const text = String(new FormData(event.currentTarget).get('domains') ?? '');
+    const data = new FormData(event.currentTarget);
     void perform(async ticket => {
-      const domains = parseDomainRules(text);
-      if (!await persist(accounts.map(account => account.id === selected.id ? { ...account, domains } : account), ticket)) return;
-      setNotice('匹配网站已保存。');
-      requestAnimationFrame(() => addButton.current?.focus());
+      const updated = { ...selected, ...accountFields(data) };
+      if (!await persist(accounts.map(account => account.id === selected.id ? updated : account), ticket)) return;
+      setNotice('修改已保存。');
+      requestAnimationFrame(() => document.getElementById('selected-key')?.focus());
     });
   }
 
@@ -277,80 +319,94 @@ export default function App() {
     });
   }
 
-  function exportBackup() {
+  function exportBackup(format: 'json' | 'txt') {
     if (!usable) return;
     void perform(async () => {
-      downloadJson(serializeBackup(accounts), 'auri-backup');
-      setNotice('已请求下载备份，请在浏览器下载记录中确认。备份含明文密钥，请妥善保管，勿分享或上传。');
+      const json = format === 'json';
+      downloadFile(json ? serializeBackup(accounts) : serializeOtpText(accounts), json ? 'auri-backup' : 'auri-authenticator', format);
+      setNotice(`已请求下载 ${format.toUpperCase()}，请在下载记录中确认。文件含明文密钥，请妥善保管。`);
     });
   }
 
   function exportLegacy() {
     if (!legacy || phase !== 'ready') return;
     void perform(async () => {
-      downloadJson(JSON.stringify(legacy.envelope), 'auri-legacy-encrypted-backup');
+      downloadFile(JSON.stringify(legacy.envelope), 'auri-legacy-encrypted-backup', 'json');
       setNotice('已请求下载原加密备份，请在浏览器下载记录中确认。此文件仍需旧主密码才能解密。');
     });
+  }
+
+  function finishTransfer(message: string) {
+    setPanel(null);
+    setView('accounts');
+    window.history.replaceState(null, '', window.location.pathname);
+    setScope('all');
+    setSelectedId('');
+    setNotice(message);
+    requestAnimationFrame(() => settingsButton.current?.focus());
   }
 
   function submitImport(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (phase !== 'ready') return;
-    const form = event.currentTarget;
-    const file = new FormData(form).get('otp-file');
+    const file = new FormData(event.currentTarget).get('otp-file');
     void perform(async ticket => {
-      if (!(file instanceof File) || !file.size || !file.name.toLowerCase().endsWith('.txt')) throw new Error('请选择有效的 .txt 密钥文本文件。');
-      const text = await readTextFile(file, '密钥文本文件');
+      if (!(file instanceof File) || !file.size || !/\.(txt|json)$/i.test(file.name)) throw new Error('请选择有效的 .json 或 .txt 密钥文件。');
+      const text = await readTextFile(file, '密钥文件');
       if (!valid(ticket)) return;
-      const result = mergeImportedAccounts(accounts, parseOtpText(text));
+      const imported = parseImportFile(text);
+      if (!imported.length) throw new Error('文件中没有可导入的密钥。');
+      const result = mergeImportedAccounts(accounts, imported);
       if (legacy && !window.confirm(`已验证 ${result.accounts.length} 个密钥。\n\n确定以这些密钥替换旧版加密保险库？这不会解密或合并旧密钥。原加密记录会在同一保存事务中先归档保留；建议先下载原加密备份。新密钥将以明文保存在本地。`)) return;
-      if (!valid(ticket) || !await persist(result.accounts, ticket)) return;
-      form.reset();
-      setPanel(null);
-      setView('accounts');
-      window.history.replaceState(null, '', window.location.pathname);
-      setScope('all');
-      setNotice(`导入完成：新增 ${result.added} 个密钥，跳过 ${result.skipped} 个重复密钥。`);
-      requestAnimationFrame(() => settingsButton.current?.focus());
+      if (!await persist(result.accounts, ticket)) return;
+      finishTransfer(`导入完成：新增 ${result.added} 个密钥，跳过 ${result.skipped} 个重复密钥。`);
     });
+  }
+
+  async function replaceAccounts(restored: Account[], ticket: number) {
+    if (!valid(ticket)) return;
+    const recovering = phase === 'error';
+    const warning = recovering
+      ? '确定替换损坏的本地保险库记录？此操作不可撤销。仅当记录仍然损坏时才会写入，不会覆盖其他窗口已修复的数据。'
+      : legacy
+      ? '确定替换旧版加密保险库？这不会解密或合并旧密钥。原加密记录会在同一保存事务中先归档保留；建议先下载原加密备份。'
+      : `确定替换全部 ${accounts.length} 个本地密钥？现有密钥将被覆盖，无法撤销。建议先取消并导出当前备份。`;
+    if (!window.confirm(`备份已验证，包含 ${restored.length} 个密钥。\n\n${warning}\n\n恢复后的密钥将以明文保存在本地。`)) {
+      setNotice('已取消恢复，本地密钥未更改。');
+      return;
+    }
+    if (!await persist(restored, ticket, recovering)) return false;
+    finishTransfer('备份已恢复并保存。');
+    return true;
   }
 
   function submitRestore(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (phase !== 'ready' && phase !== 'error') return;
-    const form = event.currentTarget;
-    const file = new FormData(form).get('backup');
-    const recovering = phase === 'error';
+    if (phase === 'loading') return;
+    const file = new FormData(event.currentTarget).get('backup');
     void perform(async ticket => {
       if (!(file instanceof File) || !file.size) throw new Error('请选择有效的 Auri 备份文件。');
       const text = await readTextFile(file, '备份文件');
-      if (!valid(ticket)) return;
-      const restored = parseBackup(text);
-      const warning = recovering
-        ? '确定替换损坏的本地保险库记录？此操作不可撤销。仅当记录仍然损坏时才会写入，不会覆盖其他窗口已修复的数据。'
-        : legacy
-        ? '确定替换旧版加密保险库？这不会解密或合并旧密钥。原加密记录会在同一保存事务中先归档保留；建议先下载原加密备份。'
-        : '确定替换全部当前密钥？现有密钥将被覆盖，而非合并，无法撤销。建议先取消并导出当前备份。';
-      if (!window.confirm(`备份已验证，包含 ${restored.length} 个密钥。\n\n${warning}\n\n恢复后的密钥将以明文保存在本地。`) || !valid(ticket)) return;
-      if (!await persist(restored, ticket, recovering)) return;
-      form.reset();
-      setPanel(null);
-      setView('accounts');
-      window.history.replaceState(null, '', window.location.pathname);
-      setScope('all');
-      setNow(Date.now());
-      setNotice('备份已恢复并保存。');
-      requestAnimationFrame(() => settingsButton.current?.focus());
+      await replaceAccounts(parseBackup(text), ticket);
     });
   }
 
   function closePanel() {
-    if (panel) setPanel(null);
-    else setView('accounts');
+    if (busyRef.current) return;
+    clearFeedback();
+    if (panel) {
+      epoch.current += 1;
+      setPanel(null);
+    } else setView('accounts');
     window.history.replaceState(null, '', window.location.pathname);
     requestAnimationFrame(() => settingsButton.current?.focus());
   }
 
+  const panelEpoch = epoch.current;
+  async function restoreRemote(restored: Account[]) {
+    if (!valid(panelEpoch)) return false;
+    return await perform(ticket => replaceAccounts(restored, ticket)) === true;
+  }
   const filtering = !!site.host && preferences.autoFilter && scope === 'site';
   const filtered = useMemo(() => {
     if (!filtering) return accounts;
@@ -367,41 +423,61 @@ export default function App() {
         <button ref={settingsButton} type="button" className="settings-button" aria-label={headerActionLabel} title={headerActionLabel} disabled={busy} onClick={view === 'settings' ? closePanel : openSettings}><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">{view === 'settings' ? <path d="m14 6-6 6 6 6M8 12h12" /> : <><path d="m10 3-.6 2.3-2 .9L5.2 5.5l-2 3.5 1.7 1.7v2.6L3.2 15l2 3.5 2.2-.7 2 .9L10 21h4l.6-2.3 2-.9 2.2.7 2-3.5-1.7-1.7v-2.6L20.8 9l-2-3.5-2.2.7-2-.9L14 3Z" /><circle cx="12" cy="12" r="3" /></>}</svg></button>
       </header>
       <main>
-        <div className="feedback" aria-live="polite" aria-atomic="true">{notice && <p className="status-message">{notice}</p>}</div>
-        {error && <div role="alert" className="error-message"><strong>操作未完成</strong><p>{error}</p></div>}
-        {view === 'settings' ? <Settings preferences={preferences} busy={busy} onPreferencesChange={savePreferences} initialSection={panel === 'import' || panel === 'restore' ? '导入与备份' : '密钥管理'} onSectionChange={() => { setPanel(null); window.history.replaceState(null, '', `${window.location.pathname}?settings=1`); }} managementAction={
-          usable && panel !== 'add' ? <button ref={addButton} type="button" className="text-button" disabled={busy} onClick={() => setPanel('add')}>添加密钥</button> : null
-        } management={
-          usable ? panel === 'add' ? <AddAccountForm busy={busy} onSubmit={submitAccount} onScan={startQrScan} /> : <section className="key-manager" aria-label="本地密钥管理">
-            {selected ? <>
-              <label htmlFor="selected-key">选择密钥</label>
-              <select id="selected-key" value={selected.id} disabled={busy} onChange={event => setSelectedId(event.target.value)}>{accounts.map(account => <option key={account.id} value={account.id}>{account.issuer}{account.label ? ` · ${account.label}` : ''}</option>)}</select>
-              <DomainRulesForm key={selected.id} account={selected} busy={busy} onSubmit={submitDomains} />
-              <section className="key-delete" aria-labelledby="delete-key-heading">
-                <h4 id="delete-key-heading">删除所选密钥</h4>
-                <p className="hint" id="delete-key-warning">仅从 Auri 移除「{selected.issuer}{selected.label ? ` · ${selected.label}` : ''}」的本地记录，不会关闭网站的两步验证。请先确认你仍能通过其他方式登录。</p>
-                <button type="button" className="danger-button" disabled={busy} aria-describedby="delete-key-warning" onClick={() => removeAccount(selected)}>删除此密钥</button>
-              </section>
-            </> : <p className="hint">没有本地密钥，可在此添加，或从“导入与备份”导入。</p>}
-          </section> : <p className="hint">本地记录暂不能管理。请在“导入与备份”中恢复或导入密钥；现有记录不会被自动清空。</p>
-        }>
-          {legacy && <section className="panel" aria-labelledby="legacy-heading"><h2 id="legacy-heading">发现旧版加密保险库</h2><p className="hint">旧密钥不会被自动清空。可下载原加密备份，或重新导入原始密钥文件；确认替换后，旧记录会在本地归档保留。</p><button type="button" className="text-button" disabled={busy} onClick={exportLegacy}>下载原加密备份</button></section>}
-          {panel === 'import' ? <ImportForm busy={busy} onSubmit={submitImport} /> : panel === 'restore' ? <RestoreForm busy={busy} onSubmit={submitRestore} /> : <section className="settings-data-tools" aria-label="导入与备份工具">
-            <h3>导入密钥</h3><p className="hint">从 .txt 文件合并密钥，不会覆盖已有密钥。</p>
-            <a className="text-button" href="popup.html?import=1" target="_blank" rel="noopener" aria-disabled={busy || phase !== 'ready'} onClick={event => { if (busyRef.current || phase !== 'ready') event.preventDefault(); }}>导入密钥</a>
-            <h3>本地备份</h3><p className="hint">备份包含明文密钥与网站规则。恢复会替换全部密钥，而不是合并。</p>
-            <div className="backup-actions"><button type="button" className="text-button" disabled={busy || !usable} onClick={exportBackup}>导出备份</button><a className="text-button" href="popup.html?restore=1" target="_blank" rel="noopener" aria-disabled={busy || phase === 'loading'} onClick={event => { if (busyRef.current || phase === 'loading') event.preventDefault(); }}>恢复备份</a></div>
+        <div ref={feedback} className="feedback">
+          {notice && <p className="status-message" role="status">{notice}</p>}
+          {error && <div role="alert" className="error-message"><strong>操作未完成</strong><p>{error}</p></div>}
+        </div>
+        {view === 'settings' ? <Settings preferences={preferences} busy={busy} onPreferencesChange={savePreferences}
+          initialSection={panel && panel !== 'add' ? '导入与备份' : '密钥管理'} inTask={!!panel}
+          onSectionChange={() => { clearFeedback(); window.history.replaceState(null, '', `${window.location.pathname}?settings=1`); }}
+          managementAction={usable && <button ref={addButton} type="button" className="text-button" disabled={busy} onClick={() => { clearFeedback(); setPanel('add'); }}>添加密钥</button>}
+          management={usable ? panel === 'add' ? <AddAccountForm busy={busy} onSubmit={submitAccount} onScan={startQrScan} /> : (
+            <section className="key-manager" aria-label="本地密钥管理">
+              {selected ? <>
+                <label htmlFor="selected-key">选择密钥</label>
+                <select id="selected-key" value={selected.id} disabled={busy} onChange={event => { clearFeedback(); setSelectedId(event.target.value); }}>
+                  {accounts.map(account => <option key={account.id} value={account.id}>{account.issuer}{account.label ? ` · ${account.label}` : ''}</option>)}
+                </select>
+                <EditAccountForm key={`${stored?.revision}:${selected.id}`} account={selected} busy={busy} onSubmit={submitChanges} />
+                <section className="key-delete" aria-label="删除所选密钥">
+                  <p className="hint" id="delete-key-warning">仅从 Auri 移除「{selected.issuer}{selected.label ? ` · ${selected.label}` : ''}」，网站两步验证仍会启用。</p>
+                  <button type="button" className="text-button danger-button" disabled={busy} aria-describedby="delete-key-warning" onClick={() => removeAccount(selected)}>删除此密钥</button>
+                </section>
+              </> : <p className="hint">用“添加密钥”扫码或手动填写。已有文件？在“导入与备份”中导入。</p>}
+            </section>
+          ) : <p className="hint">本地记录暂不能管理。请在“导入与备份”中恢复密钥，现有记录不会被自动清空。</p>}>
+          {legacy && <section className="notice" aria-labelledby="legacy-heading"><h3 id="legacy-heading">发现旧版加密保险库</h3><p>建议先下载原加密备份。重新导入或恢复需确认替换，旧记录会在本地归档保留。</p><button type="button" className="text-button" disabled={busy} onClick={exportLegacy}>下载原加密备份</button></section>}
+          {phase === 'loading' && <p role="status" className="hint">正在读取本地密钥…</p>}
+          {panel === 'import' && phase === 'ready' && <ImportForm busy={busy} legacy={!!legacy} onSubmit={submitImport} />}
+          {panel === 'import' && phase === 'error' && <p className="hint">暂时无法合并密钥。请返回设置，选择“恢复备份”。</p>}
+          {panel === 'restore' && phase !== 'loading' && <RestoreForm busy={busy} onSubmit={submitRestore} />}
+          {panel === 'remote' && phase !== 'loading' && <section className="task" aria-labelledby="remote-heading">
+            <h2 id="remote-heading">远程备份</h2>
+            <RemoteBackup accounts={accounts} revision={stored?.revision ?? null} busy={busy}
+              canBackup={usable && accounts.length > 0} onRestore={restoreRemote} />
+          </section>}
+          {!panel && <section className="settings-data-tools" aria-label="导入与备份工具">
+            <TransferLink panel="import" label="导入密钥" disabled={busy || phase !== 'ready'}
+              hint={legacy ? '导入 Auri JSON 或 Authenticator TXT，确认后替换旧版加密保险库。' : '合并 Auri JSON 或 Authenticator TXT，跳过重复密钥。'} />
+            <div className="local-export">
+              <h3>导出到本机</h3>
+              <p className="hint" id="export-warning">两种文件都含明文密钥，请勿分享。Auri JSON 保留全部信息，Authenticator TXT 不含网站规则。</p>
+              <div className="backup-actions">
+                <button type="button" className="secondary" disabled={busy || !usable} onClick={() => exportBackup('json')} aria-describedby="export-warning">导出 JSON</button>
+                <button type="button" className="secondary" disabled={busy || !usable || !accounts.length} onClick={() => exportBackup('txt')} aria-describedby="export-warning">导出 TXT</button>
+              </div>
+            </div>
+            <TransferLink panel="remote" label="远程备份" disabled={busy} hint="Google Drive、WebDAV 或 Git 仓库。手动加密备份与恢复，不自动同步。" />
+            <TransferLink panel="restore" label="恢复备份" disabled={busy} hint="用 Auri JSON 替换全部本地密钥，验证后需确认。" />
           </section>}
         </Settings> : <>
-          {phase === 'loading' && <section className="loading-state" role="status"><div className="loading-ring" aria-hidden="true" /><h2>正在读取本地密钥</h2><p className="muted">密钥仅保存在本地。</p></section>}
-          {phase === 'error' && <section className="panel"><h2>暂时无法打开本地存储</h2><p className="muted">这不代表密钥为空。可重新读取，或通过顶部设置从独立备份恢复。</p><button type="button" className="primary full" disabled={busy} onClick={() => void load()}>重新读取</button></section>}
-          {phase === 'ready' && legacy && <section className="panel"><h2>发现旧版加密保险库</h2><p className="muted">旧数据已保留。请通过顶部设置下载原备份，再重新导入密钥。</p></section>}
-          {usable && <>
-            {!accounts.length ? <section className="empty-state"><h3>还没有本地密钥</h3><p>在顶部设置中添加或导入密钥。</p></section> : <ul className="account-list" aria-label="验证密钥">{filtered.map(account => <AccountCard key={account.id} account={account} now={now} busy={busy} onFill={fillAccount} />)}</ul>}
-          </>}
+          {phase === 'loading' && <section className="empty-state" role="status"><h2>正在读取本地密钥</h2></section>}
+          {phase === 'error' && <section className="empty-state"><h2>暂时无法打开本地存储</h2><p>这不代表密钥为空。可重试或从设置中恢复备份。</p><button type="button" className="primary full" disabled={busy} onClick={() => void load()}>重新读取</button></section>}
+          {phase === 'ready' && legacy && <section className="empty-state"><h2>发现旧版加密保险库</h2><p>旧数据已保留。请在设置中下载原备份，再重新导入密钥。</p></section>}
+          {usable && (!accounts.length ? <section className="empty-state"><h2>还没有本地密钥</h2><p>打开右上角设置，扫码添加或导入密钥。</p></section> : <AccountList accounts={filtered} busy={busy} onFill={fillAccount} />)}
         </>}
       </main>
-      <footer className="security-footer"><span aria-hidden="true">◇</span><p>仅本地存储 · 离线生成验证码 · 明文密钥请妥善保管</p></footer>
+      {view === 'accounts' && <footer className="security-footer">离线生成验证码 · 本地密钥未加密</footer>}
     </div>
   );
 }

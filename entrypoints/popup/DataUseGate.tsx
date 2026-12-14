@@ -32,27 +32,30 @@ export function DataUseGate({ children }: { children: ReactNode }) {
     <div className="app-shell consent-shell">
       <header className="brand-header"><img className="brand-mark" src="/brand.svg" width="40" height="40" alt="Auri" /></header>
       <main className="consent-gate" aria-labelledby="consent-heading">
-        <p className="eyebrow">使用前说明</p>
         <h1 id="consent-heading" ref={heading} tabIndex={-1}>了解 Auri 如何处理数据</h1>
-        <p>你添加、扫码或导入的验证密钥、名称、备注及网站规则仅保存在本机，用于生成验证码、匹配网站和备份恢复；偏好设置与本次确认也仅保存在本机。</p>
-        <p>同意后，打开 Auri 会临时读取获授权的当前网址来匹配密钥。点击验证码会检查页面输入框及已有值并尝试填充；无法填充时复制到剪贴板。网页会收到所填验证码，其他应用可能读取剪贴板。</p>
-        <p>主动框选二维码后会临时截取整个可见网页，只在本地识别所选区域；截图不保存、不上传，取消不截图。识别结果由你确认后才保存。</p>
-        <p>显示密钥卡片时，会优先向唯一精确网站域名请求 HTTPS favicon；未配置域名或使用通配符、多域名规则时，名称完整命中本地中外常用站点字典也会直接请求该站点图标，导入的密钥同样适用，无需手填域名。字典不修改匹配规则、不使用代理或远程名称查询；未知名称不猜网址。私有域名、localhost 或 IP 规则也可能发起请求。网站及其重定向服务器可看到请求、IP 地址、时间和浏览器信息，并可能按浏览器规则接收 Cookie；请求不包含密钥、验证码、名称或备注，不发送来源网址。清空域名仍可能请求字典图标；不同意请关闭或停用扩展。图标不代表身份已验证。</p>
-        <p>无云同步、遥测或广告；开发者不接收这些数据，不出售数据，也不进行人工读取。</p>
         <aside className="notice" aria-label="重要安全提示">
-          <strong>无需主密码，密钥和备份均为明文</strong>
-          <p>能访问浏览器资料、设备或备份的人或软件可能读取密钥。请保护设备、离线备份及网站恢复码；卸载或清除浏览器资料可能导致密钥丢失。</p>
+          <strong>本地密钥和导出的 JSON、TXT 均为明文</strong>
+          <p>无需主密码。能访问浏览器资料或文件的人可能读取密钥。请保护设备和备份，卸载或清除资料可能导致密钥丢失。</p>
         </aside>
-        <p><a className="text-button" href="/privacy.html" target="_blank" rel="noopener noreferrer">查看完整隐私政策</a></p>
+        <p><strong>离线验证</strong>　密钥、名称、备注、网站规则和偏好保存在本机。打开时临时读取获授权的当前网址来匹配密钥。点击验证码会检查输入框和已有值并尝试填入网页，无法填充时复制到剪贴板，其他应用可能读取。</p>
+        <p><strong>网页扫码</strong>　框选后会截取整个可见网页，仅在本地识别选区。取消不截图，截图不保存、不上传，密钥需确认才保存。</p>
+        <p><strong>网站图标</strong>　显示密钥卡片时，向唯一精确域名或名称完整命中的本地站点字典所指网站请求 HTTPS 图标。未配置域名也可能请求。网站可看到 IP、时间、浏览器信息和允许的 Cookie。</p>
+        <p><strong>可选远程备份</strong>　仅当你手动操作并授权后，才会在本机加密并上传至所选 Google Drive、WebDAV 或 Git 仓库。服务商能看到连接与文件信息。无自动同步，不保存服务凭据或备份口令。</p>
+        <details className="field-details">
+          <summary>图标请求、可选授权与备份位置</summary>
+          <p>图标直接请求网站，重定向服务器也可能收到请求。私有域名、localhost 和 IP 也适用。导入密钥、清空规则或设置多个域名、通配符时也可能按名称匹配字典。未知名称不猜网址。请求不含密钥、验证码、名称、备注或来源网址，图标不代表身份已验证。</p>
+          <p>每个备份网站单独申请 HTTPS 授权。仅 Google Drive 需额外申请身份授权，限应用数据文件夹。勾选“记住备份位置”会在本机保存所选服务和公开客户端 ID、文件地址或仓库路径等位置参数，可随时清除。</p>
+          <p>确认状态保存在本机。无遥测或广告，开发者不接收、出售或人工读取这些数据。</p>
+        </details>
+        <a className="text-button" href="/privacy.html" target="_blank" rel="noopener noreferrer">查看完整隐私政策</a>
         <label className="consent-check" htmlFor="data-use-consent">
           <input id="data-use-consent" type="checkbox" checked={checked} onChange={event => setChecked(event.target.checked)} />
           <span>我已了解以上数据处理方式和明文存储风险，同意继续使用 Auri。</span>
         </label>
         <button type="button" className="primary full" disabled={!checked} onClick={accept}>我已了解并继续</button>
-        <p className="hint">不同意可直接关闭本页，不会读取或删除已有密钥。关闭扩展或在浏览器扩展管理页停用它可停止使用。</p>
+        <p className="hint">不同意可关闭此页，不会读取或删除已有密钥。</p>
         {error && <p className="error-message" role="alert">{error}</p>}
       </main>
-      <footer className="security-footer"><span aria-hidden="true">◇</span><p>仅本地存储 · 离线生成验证码</p></footer>
     </div>
   );
 }

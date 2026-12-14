@@ -52,6 +52,8 @@ test('keeps settings headings undecorated and controls keyboard-visible with the
     const addButton = page.getByRole('button', { name: '添加密钥', exact: true });
     await expect(addButton).toBeFocused();
     await expect(addButton).toHaveCSS('outline-style', 'solid');
+    await page.getByText('匹配规则与网站图标', { exact: true }).click();
+    await addButton.focus();
     const previousScroll = await page.evaluate(() => Math.max(document.scrollingElement?.scrollTop ?? 0, document.body.scrollTop));
     await page.mouse.move(300, 500);
     await page.mouse.wheel(0, 400);
@@ -68,7 +70,8 @@ test('keeps data tools in settings and persists preferences with actual permissi
   await add(page, 'settings');
   await expect(page.getByRole('searchbox')).toHaveCount(0);
   await expect(page.getByRole('link', { name: '恢复备份', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '导出备份', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^导出 (JSON|TXT)$/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '远程备份', exact: true })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('auri-home.png'), fullPage: true });
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await expect(page.getByRole('button', { name: '设置', exact: true })).toHaveCount(0);
@@ -76,6 +79,9 @@ test('keeps data tools in settings and persists preferences with actual permissi
   await page.getByRole('button', { name: '导入与备份', exact: true }).click();
   await expect(page.getByRole('link', { name: '导入密钥', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: '恢复备份', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: '远程备份', exact: true })).toHaveAttribute('href', 'popup.html?remote=1');
+  await expect(page.getByRole('button', { name: '导出 JSON', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '导出 TXT', exact: true })).toHaveAccessibleDescription(/明文密钥.*不含网站规则/);
   await page.getByRole('button', { name: '偏好设置', exact: true }).click();
   await page.getByLabel('外观主题', { exact: true }).selectOption('dark');
   await page.getByLabel('紧凑排列', { exact: true }).check();
@@ -94,6 +100,9 @@ test('keeps data tools in settings and persists preferences with actual permissi
   await expect(page.locator('.settings-permissions')).toContainText('activeTab 已授予');
   await expect(page.locator('.settings-permissions')).toContainText('scripting 已授予');
   await expect(page.locator('.settings-permissions')).toContainText('clipboardWrite 已授予');
+  await expect(page.getByText('identity 未授予', { exact: true })).toBeVisible();
+  await expect(page.getByText('尚未授予 HTTPS 网站权限。', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /移除.*授权/ })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('auri-permissions.png'), fullPage: true });
   const opened = extensionContext.waitForEvent('page');
   await page.getByRole('button', { name: '浏览器权限设置', exact: true }).click();
@@ -112,6 +121,52 @@ test('keeps data tools in settings and persists preferences with actual permissi
   expect(errors).toEqual([]);
 });
 
+test('validates the complete edit and preserves untouched keys, codes and newer revisions', async ({ extensionContext, extensionUrl }) => {
+  const page = await extensionContext.newPage();
+  await page.clock.setFixedTime(new Date(60_000));
+  await page.goto(extensionUrl);
+  await add(page, 'other');
+  await add(page, 'edit', '*.before.test');
+  const code = page.getByRole('button', { name: '填充 Synthetic · edit 的验证码', exact: true });
+  await expect(code).toHaveAccessibleDescription(/^验证码 \d{6}$/);
+  const expected = await code.locator('.otp-code').innerText();
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  const issuer = page.getByLabel('密钥名称', { exact: true });
+  const label = page.getByLabel('备注（可选）', { exact: true });
+  const domains = page.getByLabel('网站域名', { exact: true });
+  const save = page.getByRole('button', { name: '保存修改', exact: true });
+  await issuer.fill('   ');
+  await label.fill('changed');
+  await save.click();
+  await expect(page.getByRole('alert')).toContainText('请填写密钥名称');
+  await issuer.fill('  Edited  ');
+  await domains.fill('https://invalid.test');
+  await save.click();
+  await expect(page.getByRole('alert')).toContainText('域名规则无效');
+  await page.reload();
+  await expect(code).toBeVisible();
+  const stale = await extensionContext.newPage();
+  await stale.goto(`${extensionUrl}?settings=1`);
+  await stale.getByLabel('选择密钥', { exact: true }).selectOption({ label: 'Synthetic · edit' });
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await page.getByLabel('选择密钥', { exact: true }).selectOption({ label: 'Synthetic · edit' });
+  await expect(domains).toHaveValue('*.before.test');
+  await issuer.fill('  Edited  ');
+  await label.fill('   ');
+  await domains.fill('*.AFTER.test,*.after.test');
+  await save.click();
+  await expect(page.getByText('修改已保存。', { exact: true })).toBeVisible();
+  await expect(issuer).toHaveValue('Edited');
+  await expect(label).toHaveValue('');
+  await expect(domains).toHaveValue('*.after.test');
+  await stale.getByLabel('密钥名称', { exact: true }).fill('Lost');
+  await stale.getByRole('button', { name: '保存修改', exact: true }).click();
+  await expect(stale.getByRole('alert')).toContainText('其他窗口');
+  await page.reload();
+  await expect(page.getByRole('button', { name: '填充 Edited 的验证码', exact: true })).toHaveAccessibleDescription(`验证码 ${expected}`);
+  await expect(page.getByRole('button', { name: '填充 Synthetic · other 的验证码', exact: true })).toBeVisible();
+});
+
 test('saves multiple domains and filters the real action popup by exact and wildcard host boundaries', async ({ extensionContext, extensionUrl }, testInfo) => {
   const editor = await extensionContext.newPage();
   await editor.goto(extensionUrl);
@@ -123,11 +178,11 @@ test('saves multiple domains and filters the real action popup by exact and wild
   await editor.getByRole('button', { name: '设置', exact: true }).click();
   await editor.getByLabel('选择密钥', { exact: true }).selectOption({ label: 'Synthetic · exact' });
   await editor.getByLabel('网站域名', { exact: true }).fill('https://auri.test/path');
-  await editor.getByRole('button', { name: '保存匹配网站', exact: true }).click();
+  await editor.getByRole('button', { name: '保存修改', exact: true }).click();
   await expect(editor.getByRole('alert')).toContainText('域名规则无效');
   await editor.getByLabel('网站域名', { exact: true }).fill('auri.test\nlogin.auri.test\naccount.example.test');
-  await editor.getByRole('button', { name: '保存匹配网站', exact: true }).click();
-  await expect(editor.getByText('匹配网站已保存。', { exact: true })).toBeVisible();
+  await editor.getByRole('button', { name: '保存修改', exact: true }).click();
+  await expect(editor.getByText('修改已保存。', { exact: true })).toBeVisible();
   await editor.reload();
   await editor.getByRole('button', { name: '设置', exact: true }).click();
   await editor.getByLabel('选择密钥', { exact: true }).selectOption({ label: 'Synthetic · exact' });
@@ -168,13 +223,13 @@ test('matches imported Aliyun keys automatically in the real action popup', asyn
   extensionContext.on('weberror', error => errors.push(error.error().message));
   const editor = await extensionContext.newPage();
   await editor.goto(`${extensionUrl}?import=1`);
-  await editor.getByLabel('密钥文本文件', { exact: true }).setInputFiles({
+  await editor.getByLabel('密钥文件', { exact: true }).setInputFiles({
     name: 'synthetic.txt', mimeType: 'text/plain', buffer: Buffer.from([
       'otpauth://totp/Aliyun:fixture?secret=JBSWY3DPEHPK3PXP&issuer=Aliyun',
       'otpauth://totp/Other:fixture?secret=MFRGGZDFMZTWQ2LK&issuer=Other',
     ].join('\n')),
   });
-  await editor.getByRole('button', { name: '导入', exact: true }).click();
+  await editor.getByRole('button', { name: '合并导入', exact: true }).click();
   await expect(editor.getByRole('listitem')).toHaveCount(2);
   await editor.close();
   await extensionContext.route('https://**/*', route => route.fulfill({
@@ -228,6 +283,36 @@ test('fills a one-time-code input from the real action popup', async ({ extensio
   await expect(popup.locator('.status-message')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+test('aligns mixed code lengths at 320px and fills from the name side of each row', async ({ extensionContext, extensionUrl }) => {
+  const editor = await extensionContext.newPage();
+  await editor.setViewportSize({ width: 320, height: 600 });
+  await editor.goto(extensionUrl);
+  await add(editor, 'six', '*.auri.test');
+  await editor.getByRole('button', { name: '设置', exact: true }).click();
+  await editor.getByRole('button', { name: '添加密钥', exact: true }).click();
+  await editor.getByLabel('密钥名称', { exact: true }).fill('A very long service name'.repeat(6));
+  await editor.getByLabel('备注（可选）', { exact: true }).fill('辨认密钥'.repeat(40));
+  await editor.getByLabel('设置密钥（Base32）', { exact: true }).fill('JBSWY3DPEHPK3PXP');
+  await editor.getByLabel('匹配网站（可选）', { exact: true }).fill('*.auri.test');
+  await editor.getByText('验证参数', { exact: true }).click();
+  await editor.getByLabel('位数', { exact: true }).selectOption('8');
+  await editor.getByRole('button', { name: '保存密钥', exact: true }).click();
+  await expect(editor.getByText('密钥已保存。', { exact: true })).toBeVisible();
+  await editor.getByRole('button', { name: '返回密钥', exact: true }).click();
+  await expect(editor.locator('.otp-code').first()).toHaveText(/^\d{6}$/);
+  await expect(editor.locator('.otp-code').last()).toHaveText(/^\d{8}$/);
+  const edges = await editor.locator('.otp-code').evaluateAll(elements => elements.map(element => element.getBoundingClientRect().right));
+  expect(edges[0]).toBeCloseTo(edges[1]!, 0);
+  expect(await editor.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await editor.close();
+  await extensionContext.route('http://rows.auri.test/*', route => route.fulfill({ contentType: 'text/html', body: '<input autocomplete="one-time-code" maxlength="8">' }));
+  const site = await extensionContext.newPage();
+  await site.goto('http://rows.auri.test/login');
+  const popup = await openAction(extensionContext, site, extensionUrl);
+  await popup.getByRole('listitem').last().click({ position: { x: 15, y: 25 } });
+  await expect(site.locator('input')).toHaveValue(/^\d{8}$/);
+});
+
 test('fills a localized text OTP field without site-specific logic', async ({ extensionContext, extensionUrl }) => {
   const errors: string[] = [];
   extensionContext.on('weberror', error => errors.push(error.error().message));
@@ -454,7 +539,7 @@ test('uses one management entry and keeps local keys without a required account 
   const deleteButton = deletion.getByRole('button', { name: '删除此密钥', exact: true });
   await expect(deleteButton).toBeVisible();
   await expect(deletion).toContainText('Synthetic · keep-this-note');
-  await expect(page.getByRole('button', { name: '保存匹配网站', exact: true })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: '保存修改', exact: true })).toHaveCount(1);
   await page.getByLabel('选择密钥', { exact: true }).selectOption({ label: 'Synthetic' });
   await expect(deletion).toContainText('「Synthetic」');
   await expect(deletion).not.toContainText('keep-this-note');
@@ -473,7 +558,7 @@ test('uses one management entry and keeps local keys without a required account 
   await page.reload();
   await expect(page.getByRole('listitem')).toHaveCount(1);
   await expect(page.getByRole('button', { name: '填充 Synthetic · keep-this-note 的验证码', exact: true })).toBeVisible();
-  for (const destination of ['settings', 'import', 'restore']) {
+  for (const destination of ['settings', 'import', 'restore', 'remote']) {
     await page.goto(`${extensionUrl}?${destination}=1`);
     await expectHeaderLayout(true);
   }

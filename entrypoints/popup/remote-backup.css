@@ -1,0 +1,26 @@
+.remote-backup { min-width: 0; font-size: 12px; overflow-wrap: anywhere; }
+.remote-backup legend:not(.sr-only) { font-weight: 650; padding: 0; margin-bottom: 8px; }
+.remote-locations { display: grid; grid-template-columns: 1.3fr 1fr 1fr; padding: 3px; border-radius: 8px; background: var(--teal-soft); }
+.remote-locations label { position: relative; margin: 0; cursor: pointer; }
+.remote-locations input { position: absolute; inset: 0; margin: 0; opacity: 0; min-height: 0; height: 100%; cursor: pointer; }
+.remote-locations span { display: grid; place-items: center; min-height: 40px; font-size: 12px; font-weight: 500; color: var(--muted); border-radius: 6px; }
+.remote-locations input:checked + span { color: var(--teal); background: var(--surface); font-weight: 650; }
+.remote-locations input:focus-visible + span, .remote-backup summary:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
+.remote-remember:has(input:focus-visible) { text-decoration: underline; text-underline-offset: 4px; }
+.remote-backup input, .remote-backup select { min-width: 0; }
+.remote-backup details { margin: 8px 0; line-height: 1.7; }
+.remote-backup summary { color: var(--teal); cursor: pointer; line-height: 2.5; }
+.remote-backup code, .remote-destination { display: block; margin-top: 6px; background: var(--teal-soft); padding: 7px 9px; border-radius: 6px; color: var(--text); user-select: all; font-size: 11px; }
+.remote-backup .remote-pair { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 10px; }
+.remote-backup .remote-remember { display: flex; gap: 8px; align-items: center; min-height: 40px; margin: 6px 0 0; font-weight: 500; cursor: pointer; }
+.remote-remember input { margin: 0; width: 16px; height: 16px; flex: none; min-height: 0; accent-color: var(--teal); }
+.remote-remember-row { display: flex; gap: 8px; justify-content: space-between; align-items: baseline; }
+.remote-backup .remote-passphrase { padding-top: 14px; margin-top: 12px; border-top: 1px solid var(--line); }
+.remote-backup .remote-passphrase > label:first-child { margin-top: 0; }
+.remote-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 15px; }
+.remote-actions button { min-height: 44px; padding: 9px 6px; font-size: 12px; font-weight: 600; }
+.remote-actions .remote-restore { border: 1px solid var(--teal); color: var(--teal); background: transparent; border-radius: 6px; }
+.remote-actions .remote-restore:hover:not(:disabled) { background: var(--teal-soft); }
+@media (forced-colors: active) {
+  .remote-locations input:checked + span { border: 2px solid Highlight; }
+}

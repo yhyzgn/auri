@@ -66,6 +66,8 @@ test('removes input, select and textarea outer focus rings globally in both them
     await page.getByRole('button', { name: '密钥管理', exact: true }).click();
     await page.getByRole('button', { name: '添加密钥', exact: true }).click();
     const accent = await page.getByRole('button', { name: '从网页框选二维码', exact: true }).evaluate(element => getComputedStyle(element).color);
+    await expect(page.getByLabel('算法', { exact: true })).toBeHidden();
+    await page.getByText('验证参数', { exact: true }).click();
     for (const name of ['密钥名称', '备注（可选）', '设置密钥（Base32）', '算法', '位数', '周期（秒）', '匹配网站（可选）']) {
       const control = page.getByLabel(name, { exact: true });
       await control.focus();
@@ -79,7 +81,7 @@ test('removes input, select and textarea outer focus rings globally in both them
     await page.getByRole('button', { name: '返回设置', exact: true }).click();
   }
   await page.goto(`${extensionUrl}?import=1`);
-  const file = page.getByLabel('密钥文本文件', { exact: true });
+  const file = page.getByLabel('密钥文件', { exact: true });
   await file.focus();
   await expect(file).toHaveCSS('outline-style', 'none');
   await expect(file).toHaveCSS('box-shadow', 'none');

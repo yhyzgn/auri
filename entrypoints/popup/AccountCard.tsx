@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { generateTotp } from '../../lib/otp';
 import { accountIcon, countdown } from '../../lib/account-presentation';
 import type { Account } from '../../lib/types';
@@ -13,7 +13,7 @@ export function AccountCard({ account, now, busy, onFill }: {
   const countdownElement = useRef<HTMLDivElement>(null);
   const animations = useRef<Animation[]>([]);
   const [failedIcon, setFailedIcon] = useState<string | null>(null);
-  const icon = accountIcon(account);
+  const icon = useMemo(() => accountIcon(account), [account]);
   const iconHint = !icon
     ? account.domains?.length
       ? '未请求网站图标：通配符、多域名或无效规则无法确定唯一网站。请在设置 → 密钥中查看。'
@@ -32,8 +32,10 @@ export function AccountCard({ account, now, busy, onFill }: {
         animations.current = [
           progress.current.animate([{ strokeDashoffset: 0 }, { strokeDashoffset: 100 }], timing),
           countdownElement.current.animate([
-            { color: 'var(--teal)', offset: 0, easing: 'steps(1, end)' },
-            { color: 'var(--countdown-warning)', offset: 2 / 3, easing: 'steps(1, end)' },
+            { color: 'var(--teal)', offset: 0 },
+            { color: 'var(--teal)', offset: .6 },
+            { color: 'var(--countdown-warning)', offset: 2 / 3 },
+            { color: 'var(--countdown-warning)', offset: .77 },
             { color: 'var(--error)', offset: 5 / 6 },
             { color: 'var(--error)', offset: 1 },
           ], timing),
@@ -51,7 +53,10 @@ export function AccountCard({ account, now, busy, onFill }: {
   }, [duration]);
   useEffect(() => {
     // Re-anchor to wall time after throttling or a system-clock change.
-    for (const animation of animations.current) animation.currentTime = Date.now() % duration;
+    const elapsed = Date.now() % duration;
+    for (const animation of animations.current) {
+      if (Math.abs(Number(animation.currentTime) % duration - elapsed) > 50) animation.currentTime = elapsed;
+    }
   }, [now, duration]);
   useEffect(() => {
     let cancelled = false;
@@ -64,15 +69,15 @@ export function AccountCard({ account, now, busy, onFill }: {
   const current = result?.slot === slot ? result : null;
   const { remaining, offset, tone } = countdown(now, account.period);
   const code = current?.code ?? '';
-  const displayCode = code || '······';
+  const displayCode = code || '·'.repeat(account.digits);
   return (
     <li className="account-card">
       <div className="account-heading">
         <div className="account-avatar" aria-hidden="true" title={iconHint}>{icon && failedIcon !== icon ? <img src={icon} alt="" width="24" height="24" referrerPolicy="no-referrer" onError={() => setFailedIcon(icon)} /> : account.issuer.slice(0, 1).toLocaleUpperCase()}</div>
-        <div className="account-identity"><h3>{account.issuer}</h3>{account.label && <p>{account.label}</p>}</div>
+        <div className="account-identity"><h3 dir="auto">{account.issuer}</h3>{account.label && <p dir="auto">{account.label}</p>}</div>
       </div>
       <div className="code-row">
-        <button type="button" className="code-button" disabled={busy || current?.failed} onClick={() => onFill(account)} aria-label={`填充 ${account.issuer}${account.label ? ` · ${account.label}` : ''} 的验证码`} aria-describedby={`code-${account.id}`} title="点击填充当前验证码">
+        <button type="button" className="code-button" disabled={busy || current?.failed} onClick={() => onFill(account)} aria-label={`填充 ${account.issuer}${account.label ? ` · ${account.label}` : ''} 的验证码`} aria-describedby={`code-${account.id}`} title={`${account.issuer}${account.label ? ` · ${account.label}` : ''}\n点击填充当前验证码，无法填充时复制\n${iconHint}`}>
           <span className="otp-code" aria-hidden="true">{current?.failed ? '生成失败' : displayCode}</span>
           <span id={`code-${account.id}`} className="sr-only">{current?.failed ? '验证码生成失败' : code ? `验证码 ${code}` : '正在生成验证码'}</span>
         </button>

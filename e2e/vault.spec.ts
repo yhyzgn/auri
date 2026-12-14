@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures';
 import type { Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 const secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
 const lines = [
@@ -20,11 +21,11 @@ async function add(page: Page, label: string, expectSaved = true) {
   }
 }
 
-async function selectText(page: Page, text: string) {
+async function selectText(page: Page, text: string, action = '合并导入') {
   const chooser = page.waitForEvent('filechooser');
-  await page.getByLabel('密钥文本文件', { exact: true }).click();
+  await page.getByLabel('密钥文件', { exact: true }).click();
   await (await chooser).setFiles({ name: 'synthetic.txt', mimeType: 'text/plain', buffer: Buffer.from(text) });
-  await page.getByRole('button', { name: '导入', exact: true }).click();
+  await page.getByRole('button', { name: action, exact: true }).click();
 }
 
 test('opens without password and imports through a stable tab and file chooser', async ({ extensionContext, extensionUrl }, testInfo) => {
@@ -41,7 +42,7 @@ test('opens without password and imports through a stable tab and file chooser',
   const opened = extensionContext.waitForEvent('page');
   await popup.getByRole('link', { name: '导入密钥', exact: true }).click();
   const page = await opened;
-  await expect(page.getByLabel('密钥文本文件', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('密钥文件', { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: '导入密钥', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '返回设置', exact: true })).toHaveCount(1);
   await page.screenshot({ path: testInfo.outputPath('auri-passwordless-import.png'), fullPage: true });
@@ -74,7 +75,7 @@ test('exports plaintext backup and restores without a password or merging', asyn
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await page.getByRole('button', { name: '导入与备份', exact: true }).click();
   const downloaded = page.waitForEvent('download');
-  await page.getByRole('button', { name: '导出备份', exact: true }).click();
+  await page.getByRole('button', { name: '导出 JSON', exact: true }).click();
   const path = await (await downloaded).path();
   await page.getByRole('button', { name: '返回密钥', exact: true }).click();
   await add(page, 'second');
@@ -85,6 +86,16 @@ test('exports plaintext backup and restores without a password or merging', asyn
   await page.getByRole('link', { name: '恢复备份', exact: true }).click();
   const restore = await opened;
   await restore.getByLabel('Auri 备份文件', { exact: true }).setInputFiles(path!);
+  const dismissed = restore.waitForEvent('dialog').then(async dialog => {
+    const message = dialog.message();
+    await dialog.dismiss();
+    return message;
+  });
+  await restore.getByRole('button', { name: '验证备份并继续', exact: true }).click();
+  expect(await dismissed).toMatch(/包含 1 个密钥[\s\S]*替换全部 2 个本地密钥/);
+  await expect(restore.getByText('已取消恢复，本地密钥未更改。', { exact: true })).toBeVisible();
+  await page.goto(extensionUrl);
+  await expect(page.getByRole('listitem')).toHaveCount(2);
   restore.once('dialog', dialog => dialog.accept());
   await restore.getByRole('button', { name: '验证备份并继续', exact: true }).click();
   await expect(restore.getByRole('listitem')).toHaveCount(1);
@@ -92,6 +103,103 @@ test('exports plaintext backup and restores without a password or merging', asyn
   await restore.reload();
   await expect(restore.getByRole('listitem')).toHaveCount(1);
   await expect(restore.locator('input[type=password]')).toHaveCount(0);
+});
+
+for (const format of ['JSON', 'TXT'] as const) {
+  test(`downloads and merges ${format} with parameters intact and no duplicate overwrites`, async ({ extensionContext, extensionUrl }, testInfo) => {
+    const page = await extensionContext.newPage();
+    await page.goto(extensionUrl);
+    await page.getByRole('button', { name: '设置', exact: true }).click();
+    await page.getByRole('button', { name: '添加密钥', exact: true }).click();
+    await page.getByLabel('密钥名称', { exact: true }).fill('Synthetic');
+    await page.getByLabel('备注（可选）', { exact: true }).fill('演示 + 测试');
+    await page.getByLabel('设置密钥（Base32）', { exact: true }).fill(secret);
+    await page.getByLabel('匹配网站（可选）', { exact: true }).fill('*.example.test');
+    await page.getByText('验证参数', { exact: true }).click();
+    await page.getByLabel('算法', { exact: true }).selectOption('SHA-256');
+    await page.getByLabel('位数', { exact: true }).selectOption('8');
+    await page.getByLabel('周期（秒）', { exact: true }).fill('45');
+    await page.getByRole('button', { name: '保存密钥', exact: true }).click();
+    await expect(page.getByText('密钥已保存。', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '导入与备份', exact: true }).click();
+    const downloaded = page.waitForEvent('download');
+    await page.getByRole('button', { name: `导出 ${format}`, exact: true }).click();
+    const file = await downloaded;
+    expect(file.suggestedFilename()).toMatch(new RegExp(`\\.${format.toLowerCase()}$`));
+    const path = testInfo.outputPath(file.suggestedFilename());
+    await file.saveAs(path);
+    const text = await readFile(path, 'utf8');
+    if (format === 'JSON') {
+      expect(JSON.parse(text)).toMatchObject({ format: 'auri-backup', version: 2, accounts: [
+        { issuer: 'Synthetic', label: '演示 + 测试', algorithm: 'SHA-256', digits: 8, period: 45, domains: ['*.example.test'] },
+      ] });
+    } else {
+      expect(text).toMatch(/^otpauth:\/\/totp\//);
+      expect(text).not.toContain('example.test');
+      const params = new URL(text.trim()).searchParams;
+      expect(params.get('algorithm')).toBe('SHA256');
+      expect(params.get('period')).toBe('45');
+      expect(params.get('digits')).toBe('8');
+    }
+    await page.getByRole('button', { name: '密钥管理', exact: true }).click();
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByRole('button', { name: '删除此密钥', exact: true }).click();
+    await expect(page.getByText('密钥已删除并保存。', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '返回密钥', exact: true }).click();
+    await add(page, 'local');
+    const importFile = async () => {
+      await page.goto(`${extensionUrl}?import=1`);
+      await page.getByLabel('密钥文件', { exact: true }).setInputFiles(path);
+      await page.getByRole('button', { name: '合并导入', exact: true }).click();
+      await expect(page.getByRole('listitem')).toHaveCount(2);
+    };
+    await importFile();
+    await expect(page.getByText(/新增 1 个密钥/)).toBeVisible();
+    await expect(page.getByRole('button', { name: '填充 Synthetic · 演示 + 测试 的验证码', exact: true })).toHaveAccessibleDescription(/^验证码 \d{8}$/);
+    await page.getByRole('button', { name: '设置', exact: true }).click();
+    await page.getByLabel('选择密钥', { exact: true }).selectOption({ label: 'Synthetic · 演示 + 测试' });
+    await expect(page.getByLabel('网站域名', { exact: true })).toHaveValue(format === 'JSON' ? '*.example.test' : '');
+    await page.getByLabel('备注（可选）', { exact: true }).fill('renamed');
+    await page.getByRole('button', { name: '保存修改', exact: true }).click();
+    await expect(page.getByText('修改已保存。', { exact: true })).toBeVisible();
+    await importFile();
+    await expect(page.getByText(/新增 0 个密钥，跳过 1 个重复密钥/)).toBeVisible();
+    await expect(page.getByRole('button', { name: '填充 Synthetic · renamed 的验证码', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: '填充 Synthetic · local 的验证码', exact: true })).toBeVisible();
+  });
+}
+
+test('rejects a malformed JSON merge before writing or replacing any key', async ({ extensionContext, extensionUrl }) => {
+  const page = await extensionContext.newPage();
+  await page.goto(extensionUrl);
+  await add(page, 'keep');
+  await page.goto(`${extensionUrl}?import=1`);
+  await page.getByLabel('密钥文件', { exact: true }).setInputFiles({
+    name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"auri-backup","version":2,"accounts":[{}]}'),
+  });
+  await page.getByRole('button', { name: '合并导入', exact: true }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.goto(extensionUrl);
+  await expect(page.getByRole('listitem')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: '填充 Synthetic · keep 的验证码', exact: true })).toBeVisible();
+});
+
+test('refuses stale full restoration after a second window saves new data', async ({ extensionContext, extensionUrl }) => {
+  const first = await extensionContext.newPage();
+  await first.goto(extensionUrl);
+  await add(first, 'existing');
+  const second = await extensionContext.newPage();
+  await second.goto(`${extensionUrl}?restore=1`);
+  await second.getByLabel('Auri 备份文件', { exact: true }).setInputFiles({
+    name: 'empty.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"auri-backup","version":2,"accounts":[]}'),
+  });
+  await add(first, 'newer');
+  second.once('dialog', dialog => dialog.accept());
+  await second.getByRole('button', { name: '验证备份并继续', exact: true }).click();
+  await expect(second.getByRole('alert')).toContainText('其他窗口');
+  await second.goto(extensionUrl);
+  await expect(second.getByRole('listitem')).toHaveCount(2);
+  await expect(second.getByRole('button', { name: '填充 Synthetic · newer 的验证码', exact: true })).toBeVisible();
 });
 
 test('rejects stale writes without overwriting another tab', async ({ extensionContext, extensionUrl }) => {
@@ -133,12 +241,12 @@ test('preserves old encrypted records until a confirmed passwordless import', as
   await page.goto(`${extensionUrl}?import=1`);
   await expect(page.getByRole('heading', { name: '发现旧版加密保险库', exact: true })).toBeVisible();
   const cancelled = page.waitForEvent('dialog').then(dialog => dialog.dismiss());
-  await selectText(page, lines.join('\n'));
+  await selectText(page, lines.join('\n'), '验证并继续');
   await cancelled;
-  await expect(page.getByRole('button', { name: '导入', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '验证并继续', exact: true })).toBeEnabled();
   await expect(page.getByRole('heading', { name: '发现旧版加密保险库', exact: true })).toBeVisible();
   page.once('dialog', dialog => dialog.accept());
-  await page.getByRole('button', { name: '导入', exact: true }).click();
+  await page.getByRole('button', { name: '验证并继续', exact: true }).click();
   await expect(page.getByRole('listitem')).toHaveCount(2);
   const archived = await page.evaluate(async () => {
     const opened = Promise.withResolvers<IDBDatabase>();

@@ -29,6 +29,8 @@ async function instrumentBrowserApis(page: Page) {
       ['tabs', 'get'],
       ['tabs', 'captureVisibleTab'],
       ['scripting', 'executeScript'],
+      ['permissions', 'request'],
+      ['identity', 'launchWebAuthFlow'],
     ] as const) {
       for (const apiName of ['chrome', 'browser']) {
         try {
@@ -88,7 +90,7 @@ test.describe('data-use consent gate', () => {
     await accept(page);
     await expect(page).toHaveURL(`${extensionUrl}?import=1`);
     await expect(page.getByRole('heading', { name: '导入密钥', exact: true })).toBeVisible();
-    await expect(page.getByLabel('密钥文本文件', { exact: true })).toBeVisible();
+    await expect(page.getByLabel('密钥文件', { exact: true })).toBeVisible();
   });
 
   test('keeps the restore deep-link destination behind the gate', async ({ extensionContext, extensionUrl }) => {
@@ -99,6 +101,29 @@ test.describe('data-use consent gate', () => {
     await expect(page).toHaveURL(`${extensionUrl}?restore=1`);
     await expect(page.getByRole('heading', { name: '恢复备份', exact: true })).toBeVisible();
     await expect(page.getByLabel('Auri 备份文件', { exact: true })).toBeVisible();
+  });
+
+  test('gates remote backup and renews the previous local-only consent before loading data', async ({ extensionContext, extensionUrl }) => {
+    const page = await extensionContext.newPage();
+    await page.goto(extensionUrl);
+    await page.evaluate(() => localStorage.setItem('auri-data-use-consent', '2026-11-27-issuer-icons'));
+    await instrumentBrowserApis(page);
+    const network: string[] = [];
+    page.on('request', request => { if (request.url().startsWith('https://')) network.push(request.url()); });
+    await page.goto(`${extensionUrl}?remote=1`);
+    await expect(page.getByRole('checkbox', { name: CONSENT_CHECKBOX, exact: true })).toBeVisible();
+    await expect(page.getByText('可选远程备份', { exact: true })).toBeVisible();
+    await expect(page.getByText(/无自动同步，不保存服务凭据或备份口令/)).toBeVisible();
+    await expect(page.getByRole('heading', { name: '远程备份', exact: true })).toHaveCount(0);
+    expect(await events(page)).toEqual([]);
+    expect(network).toEqual([]);
+    await accept(page);
+    await expect(page).toHaveURL(`${extensionUrl}?remote=1`);
+    await expect(page.getByRole('heading', { name: '远程备份', exact: true })).toBeVisible();
+    await expect.poll(() => events(page)).toContain('idb.open');
+    expect(await events(page)).not.toContain('permissions.request');
+    expect(await events(page)).not.toContain('identity.launchWebAuthFlow');
+    expect(network).toEqual([]);
   });
 
   test('persists an accepted decision across extension page reopen', async ({ extensionContext, extensionUrl }) => {

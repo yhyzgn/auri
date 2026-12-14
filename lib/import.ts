@@ -1,11 +1,16 @@
 import { createAccount } from './otp';
 import type { Account, Algorithm } from './types';
+import { parseBackup, validateAccounts } from './vault';
+
+const maxBytes = 1024 * 1024;
+const encoder = new TextEncoder();
 
 const algorithms: Record<string, Algorithm> = { SHA1: 'SHA-1', SHA256: 'SHA-256', SHA512: 'SHA-512' };
 const parameters: Record<string, true> = { secret: true, issuer: true, algorithm: true, digits: true, period: true };
 
 function parseUri(line: string): Account {
-  if (!/^otpauth:\/\/totp\//i.test(line) || /[\s\u0000-\u001f\u007f]/.test(line) || /%(?![\da-f]{2})/i.test(line)) throw new Error();
+  // Reject extra path segments before URL can normalize them. Encoded slashes are label data.
+  if (!/^otpauth:\/\/totp\/[^/?#]+\?/i.test(line) || /[#\s\u0000-\u001f\u007f]/.test(line) || /%(?![\da-f]{2})/i.test(line)) throw new Error();
   const url = new URL(line);
   if (url.protocol !== 'otpauth:' || url.hostname !== 'totp' || url.username || url.password || url.port || url.hash) throw new Error();
   // URLSearchParams tolerates malformed UTF-8; reject it before decoding parameters.
@@ -16,7 +21,7 @@ function parseUri(line: string): Account {
     seen.add(key);
   }
   const label = decodeURIComponent(url.pathname.slice(1));
-  if (!label || label.includes('/') || label.split(':').length > 2) throw new Error();
+  if (!label || label.split(':').length > 2) throw new Error();
   const colon = label.indexOf(':');
   const prefix = colon < 0 ? '' : label.slice(0, colon).trim();
   const accountLabel = (colon < 0 ? label : label.slice(colon + 1)).trim();
@@ -33,8 +38,16 @@ function parseUri(line: string): Account {
     algorithm: algorithms[algorithm]!, digits: Number(digits) as 6 | 8, period: Number(period) });
 }
 
+export function parseImportFile(text: string): Account[] {
+  if (typeof text !== 'string' || text.length > maxBytes) throw new Error('导入文件不能超过 1 MiB。');
+  if (!/^\s*\{/.test(text)) return parseOtpText(text);
+  if (!text.startsWith('\uFEFF')) return parseBackup(text);
+  if (encoder.encode(text).length > maxBytes) throw new Error('导入文件不能超过 1 MiB。');
+  return parseBackup(text.slice(1));
+}
+
 export function parseOtpText(text: string): Account[] {
-  if (text.length > 1024 * 1024 || new TextEncoder().encode(text).length > 1024 * 1024) throw new Error('密钥文本文件不能超过 1 MiB。');
+  if (text.length > maxBytes || encoder.encode(text).length > maxBytes) throw new Error('密钥文本文件不能超过 1 MiB。');
   const accounts: Account[] = [];
   const lines = text.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/);
   for (const [index, raw] of lines.entries()) {
@@ -48,9 +61,37 @@ export function parseOtpText(text: string): Account[] {
   return accounts;
 }
 
+function encodeName(name: string, index: number): string {
+  // The Key URI format treats even a percent-encoded colon as the issuer separator.
+  if (name.includes(':') || /[\uD800-\uDFFF]/u.test(name)) {
+    throw new Error(`第 ${index + 1} 个密钥的名称或备注含有冒号或无效字符，无法导出 TXT。请改用 JSON 备份。`);
+  }
+  return encodeURIComponent(name);
+}
+
+export function serializeOtpText(accounts: Account[]): string {
+  const valid = validateAccounts(accounts);
+  if (!valid.length) throw new Error('没有可导出的 TOTP 密钥。');
+  const lines: string[] = [];
+  let bytes = 0;
+  for (const [index, account] of valid.entries()) {
+    const issuer = encodeName(account.issuer, index);
+    const label = account.label ? encodeName(account.label, index) : issuer;
+    const algorithm = account.algorithm.replace('-', '');
+    const line = `otpauth://totp/${issuer}:${label}?secret=${account.secret}&issuer=${issuer}` +
+      `&algorithm=${algorithm}&digits=${account.digits}&period=${account.period}`;
+    // Percent-encoded URIs are ASCII. Count the LF separating successive entries too.
+    bytes += line.length + (index ? 1 : 0);
+    if (bytes > maxBytes) throw new Error('导出的密钥文本文件不能超过 1 MiB。请改用 JSON 备份。');
+    lines.push(line);
+  }
+  return lines.join('\n');
+}
+
 export function mergeImportedAccounts(existing: Account[], imported: Account[]): { accounts: Account[]; added: number; skipped: number } {
   const identity = (account: Account) => `${account.secret}:${account.algorithm}:${account.digits}:${account.period}`;
   const seen = new Set(existing.map(identity));
+  const ids = new Set(existing.map(account => account.id));
   const accounts = [...existing];
   let added = 0, skipped = 0;
   for (const account of imported) {
@@ -58,8 +99,12 @@ export function mergeImportedAccounts(existing: Account[], imported: Account[]):
     if (seen.has(key)) { skipped += 1; continue; }
     if (accounts.length >= 1000) throw new Error('保险库不能超过 1000 个密钥；未导入任何密钥。');
     seen.add(key);
-    accounts.push(account);
+    let id = account.id;
+    while (ids.has(id)) id = crypto.randomUUID();
+    ids.add(id);
+    accounts.push(id === account.id ? account : { ...account, id });
     added += 1;
   }
+  if (added) validateAccounts(accounts);
   return { accounts, added, skipped };
 }

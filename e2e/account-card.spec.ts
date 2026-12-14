@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 
 async function importCards(page: Page, extensionUrl: string) {
   await page.goto(`${extensionUrl}?import=1`);
-  await page.getByLabel('密钥文本文件', { exact: true }).setInputFiles({
+  await page.getByLabel('密钥文件', { exact: true }).setInputFiles({
     name: 'cards.txt', mimeType: 'text/plain', buffer: Buffer.from([
       'otpauth://totp/GitHub:fixture?issuer=GitHub&secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&period=30',
       'otpauth://totp/Google:fixture?issuer=Google&secret=JBSWY3DPEHPK3PXP&period=1',
@@ -11,7 +11,7 @@ async function importCards(page: Page, extensionUrl: string) {
       'otpauth://totp/Private:fixture?issuer=Private&secret=JBSWY3DPEHPK3PXP&period=30',
     ].join('\n')),
   });
-  await page.getByRole('button', { name: '导入', exact: true }).click();
+  await page.getByRole('button', { name: '合并导入', exact: true }).click();
   await expect(page.locator('.account-card')).toHaveCount(4);
 }
 
@@ -41,11 +41,14 @@ test('loads curated issuer icons without domain entry, preserves explicit preced
   await expect.poll(() => external.length).toBe(3);
   const initialRequests = external.length;
   await page.getByRole('button', { name: '设置', exact: true }).click();
+  await page.getByText('匹配规则与网站图标', { exact: true }).click();
   await expect(page.getByLabel('网站域名', { exact: true })).toHaveAccessibleDescription(/本地站点字典/);
   await expect(page.getByLabel('网站域名', { exact: true })).toHaveValue('');
   await page.getByLabel('选择密钥', { exact: true }).selectOption({ label: 'GitHub · fixture' });
   await page.getByLabel('网站域名', { exact: true }).fill('*.github.com\ngithub.com');
-  await page.getByRole('button', { name: '保存匹配网站', exact: true }).click();
+  await page.getByRole('button', { name: '保存修改', exact: true }).click();
+  await expect(page.getByText('修改已保存。', { exact: true })).toBeVisible();
+  await page.getByText('匹配规则与网站图标', { exact: true }).click();
   await expect(page.locator('#edit-icon-hint code')).toHaveText('https://github.com/favicon.ico');
   await expect(page.getByLabel('网站域名', { exact: true })).toHaveValue('*.github.com\ngithub.com');
   expect(external).toHaveLength(initialRequests);
@@ -57,8 +60,9 @@ test('loads curated issuer icons without domain entry, preserves explicit preced
     await page.getByLabel('选择密钥', { exact: true }).selectOption({ label: `${issuer} · fixture` });
     const domain = issuer === 'GitHub' ? 'private.test' : `${issuer.toLowerCase()}.com`;
     await page.getByLabel('网站域名', { exact: true }).fill(domain);
-    await page.getByRole('button', { name: '保存匹配网站', exact: true }).click();
-    await expect(page.getByRole('button', { name: '保存匹配网站', exact: true })).toBeEnabled();
+    await page.getByRole('button', { name: '保存修改', exact: true }).click();
+    await expect(page.getByRole('button', { name: '保存修改', exact: true })).toBeEnabled();
+    await page.getByText('匹配规则与网站图标', { exact: true }).click();
     await expect(page.locator('#edit-icon-hint code')).toHaveText(`https://${domain}/favicon.ico`);
     expect(external).toHaveLength(beforeSettings);
   }
@@ -103,11 +107,11 @@ test('uses domestic issuer aliases without domains and never selects icons from 
       body: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24" fill="teal"/></svg>').toString('base64') });
   });
   await page.goto(`${extensionUrl}?import=1`);
-  await page.getByLabel('密钥文本文件', { exact: true }).setInputFiles({
+  await page.getByLabel('密钥文件', { exact: true }).setInputFiles({
     name: 'domestic.txt', mimeType: 'text/plain', buffer: Buffer.from(['阿里云', 'WeCom', 'Google Authenticator', 'Private'].map((issuer, index) =>
       `otpauth://totp/${encodeURIComponent(issuer)}:GitHub?issuer=${encodeURIComponent(issuer)}&secret=JBSWY3DPEHPK3PXP&period=${30 + index}`).join('\n')),
   });
-  await page.getByRole('button', { name: '导入', exact: true }).click();
+  await page.getByRole('button', { name: '合并导入', exact: true }).click();
   await expect(page.locator('.account-card')).toHaveCount(4);
   for (const [issuer, host] of [['阿里云', 'aliyun.com'], ['WeCom', 'work.weixin.qq.com']]) {
     const image = card(page, issuer!).locator('img');
@@ -138,8 +142,8 @@ test('falls back when a site redirects its favicon to a CSP-blocked HTTP image',
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await page.getByLabel('选择密钥', { exact: true }).selectOption({ label: 'Private · fixture' });
   await page.getByLabel('网站域名', { exact: true }).fill('blocked.example');
-  await page.getByRole('button', { name: '保存匹配网站', exact: true }).click();
-  await expect(page.getByRole('button', { name: '保存匹配网站', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: '保存修改', exact: true }).click();
+  await expect(page.getByRole('button', { name: '保存修改', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: '返回密钥', exact: true }).click();
   await expect.poll(() => violations.length).toBeGreaterThan(0);
   await expect(card(page, 'Private').locator('.account-avatar')).toHaveText('P');

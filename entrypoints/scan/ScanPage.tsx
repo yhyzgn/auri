@@ -182,19 +182,22 @@ export default function ScanPage() {
 
   return (
     <div className="app-shell scan-shell">
-      <header className="brand-header"><img className="brand-mark" src="/brand.svg" width="40" height="40" alt="Auri" /><a className="scan-return" href="/popup.html?settings=1">返回设置</a></header>
-      <main aria-busy={busy}>
+      <header className="brand-header">
+        <img className="brand-mark" src="/brand.svg" width="40" height="40" alt="Auri" />
         <h1>从网页框选二维码</h1>
-        <p className="hint">框选后临时截取当前可见网页，仅在本地识别选区。截图不保存、不上传；核对后才保存密钥。</p>
+        <a className="settings-button" aria-label="返回设置" title="返回设置" href="/popup.html?settings=1"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m14 6-6 6 6 6M8 12h12" /></svg></a>
+      </header>
+      <main aria-busy={busy}>
         <p className="scan-status" role="status" aria-live="polite">{status}</p>
         {error && <div className="error-message" role="alert"><strong>操作未完成</strong><p>{error}</p></div>}
         {candidate && <section className="scan-preview" aria-labelledby="preview-heading">
           <h2 id="preview-heading">确认添加密钥</h2>
           <dl><dt>密钥名称</dt><dd>{candidate.issuer}</dd><dt>备注</dt><dd>{candidate.label || '未填写'}</dd><dt>算法</dt><dd>{candidate.algorithm}</dd><dt>位数</dt><dd>{candidate.digits} 位</dd><dt>周期</dt><dd>{candidate.period} 秒</dd></dl>
-          <p className="hint">密钥将以明文保存在本机浏览器资料中，未加密；请确认二维码来自可信服务。</p>
+          <p className="hint">请确认二维码来自可信服务。密钥将以明文保存在本机。</p>
           <button className="primary full" type="button" disabled={busy} onClick={() => void save()}>{busy ? '正在保存…' : '保存密钥'}</button>
         </section>}
-        {!busy && <button className="qr-scan-button" type="button" onClick={() => void scan(true)}>重新框选二维码</button>}
+        {!busy && <button className="secondary full" type="button" onClick={() => void scan(true)}>重新框选二维码</button>}
+        <p className="hint">框选后临时截取可见网页，仅本地识别选区。截图不保存、不上传。</p>
       </main>
     </div>
   );
