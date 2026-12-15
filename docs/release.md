@@ -11,6 +11,34 @@
 - [ ] 分别验证 [远程备份](../README.md#远程备份) 的加密、恢复确认、错误口令和文件冲突。确认默认不记住备份位置，开启后仅保存非机密参数，并可清除。不要在日志或截图中包含凭据。
 - [ ] 针对候选构建重新核对 Chrome 和 Edge 行为、权限披露、隐私政策和商店截图。下方记录仅对应旧版本。
 
+## GitHub Release 扩展包
+
+发布正式版 GitHub Release 后，[Release packages](../.github/workflows/release.yml) 自动为该 Release 添加 `auri-vX.Y.Z-chrome.zip` 和 `auri-vX.Y.Z-chrome.crx`。ZIP 是 WXT 构建的 Chrome 扩展，解压后根目录包含 `manifest.json`。CRX 由 Chrome 使用同一份扩展文件签名。GitHub 发布不会提交商店，浏览器或组织策略可能限制安装自行签名的 CRX。
+
+### 首次配置签名
+
+已有 CRX 时请沿用原签名私钥。**更换私钥会改变扩展 ID，用户将无法按原 ID 升级。** 仅在首次发布且没有原私钥时，在可信设备的仓库目录之外生成一次密钥。请离线安全备份，切勿提交到仓库、写入日志或上传为附件。
+
+```sh
+umask 077
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out auri.pem
+```
+
+用 OpenSSL 核对密钥和扩展 ID。以下命令只输出检查结果和公开 ID。
+
+```sh
+openssl rsa -in auri.pem -check -noout
+openssl pkey -in auri.pem -pubout -outform DER | openssl dgst -sha256 -r | cut -c1-32 | tr '0-9a-f' 'a-p'
+```
+
+在目标仓库的 **Settings → Secrets and variables → Actions** 中，将完整的未加密 RSA PEM（保留换行）保存为 Secret `AURI_CRX_PRIVATE_KEY`。建议将核对过的 32 位扩展 ID 保存为 Variable `AURI_CRX_EXTENSION_ID`，这样意外更换密钥会在签名前中止发布。缺少私钥或私钥无效时工作流会失败，不会自动生成新密钥。
+
+### 发布和重试
+
+1. 确认候选提交已通过 CI，`package.json` 和 `wxt.config.ts` 的版本均为 `X.Y.Z`。从该提交创建 `vX.Y.Z` 标签并发布正式版 GitHub Release。仅推送标签或保存草稿不会触发打包。工作流拒绝预发布版和带后缀的标签。
+2. 在 Actions 日志中核对扩展 ID，到对应 Release 确认两个附件。工作流只在独立的签名环境中使用私钥，并在上传前比对 ZIP 和 CRX 内的文件。构建好的 ZIP 和通过检查的 CRX 会分别作为 Actions 产物保留 14 天。
+3. 需要补传时，打开 **Actions → Release packages → Run workflow**，选择默认分支，在 `release_tag` 填写已发布的完整标签。也可以运行 `gh workflow run release.yml --ref main -f release_tag=vX.Y.Z`（替换为实际标签）。工作流从该标签重新构建，只覆盖对应 Release 的上述两个同名附件。若仓库启用了不可变发布，GitHub 会禁止修改已发布版本的附件。
+
 ## 0.3.5 历史发布说明
 
 状态：**0.3.5 源码版本，未上架**。源码使用 `main` 和 `v0.3.5` tag 记录；这不代表商店已审核、隐私政策已公开或任何安全认证已完成。具体已运行检查见 [浏览器验证记录](browser-verification.md)。
@@ -37,7 +65,7 @@
 - [x] 完成独立 Chromium 与 Microsoft Edge Stable 自动化回归，并使用 RFC 6238 单元向量核对算法；具体次数、修正及 headless/平台边界见验证记录，不冒充正式版 Chrome 或人工桌面验收。
 - [ ] `store-assets/*.png` 中的 `home.png`、`settings.png`、`qr.png` 已生成并人工复核；若用于 Edge 提交，已确认截图由 Edge 生成或完成 Edge 实机复核，且无真实密钥、验证码、账号、邮箱、网址或备份内容。
 - [x] `public/third-party-notices.txt` 已随生产包提供，包含完整 MIT 授权和版权文字。
-- [x] 本地执行类型检查、117 条单元测试、依赖审计、生产打包和浏览器回归；云端运行状态以 `main` 的 Actions 记录为准。工作流只读仓库，不含发布或部署 job。
+- [x] 本地执行类型检查、117 条单元测试、依赖审计、生产打包和浏览器回归；云端运行状态以 `main` 的 Actions 记录为准。CI 工作流只读仓库，不含发布或部署 job。
 - [ ] 支持与私下安全漏洞报告地址 `yhyzgn@gmail.com` 真实可用；公开问题时不要发送密钥、验证码或备份。
 
 推荐格式验证向量：RFC 6238 SHA-1 测试密钥的 Base32 表示 `GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ`，配置 SHA-1、8 位、30 秒。自动化 RFC 6238 校验在 `tests/otp.test.ts` 使用计数时间 59 秒并预期 `94287082`；手动测试不要修改系统时间，也不要使用真实账户。
