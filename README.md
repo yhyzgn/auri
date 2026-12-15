@@ -1,6 +1,15 @@
-# Auri
+<h1 align="center">
+  <img src="docs/images/auri.png" alt="Auri · 浏览器里的动态验证码。浅色主页展示网站名称、验证码和倒计时。" width="100%" />
+</h1>
 
-本地、无主密码的浏览器身份验证器。React + TypeScript + WXT，Bun 管理依赖、脚本和测试。未复用 Authenticator-Extension 的代码或素材。
+<p align="center">Auri 在本机生成验证码，无需主密码。打开扩展，点一下匹配的网站即可尝试填充。</p>
+
+<p align="center">
+  <a href="docs/images/settings.png"><img src="docs/images/settings.png" alt="导入与备份：合并 JSON 或 TXT 文件、导出密钥、加密备份到远端，或从备份恢复。" width="408" /></a>
+  <a href="docs/images/qr.png"><img src="docs/images/qr.png" alt="扫码添加：框选网页二维码后，在确认页核对密钥名称和验证参数再保存。" width="408" /></a>
+</p>
+
+<p align="center"><sub>截图使用模拟数据。点击图片可查看大图。</sub></p>
 
 ## 在本地 Chrome 使用
 
@@ -127,7 +136,7 @@
 
 ## 开发与验证
 
-需要 Bun 1.3.14+、Node.js 22+。
+Auri 使用 React、TypeScript 和 WXT，未复用 Authenticator-Extension 的代码或素材。开发需要 Bun 1.3.14+、Node.js 22+。
 
 ```sh
 bun install
