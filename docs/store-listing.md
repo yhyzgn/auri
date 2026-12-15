@@ -1,11 +1,11 @@
 # 商店提交材料（未发布草稿）
 
-本文是 Chrome Web Store 与 Microsoft Edge Add-ons 的提交草稿，按当前构建和隐私政策逐项披露。两家商店的后台字段仍需由发布者复核；公开隐私政策页面尚未部署，因此当前材料**不可视为已提交或已通过审核**。
+本文是 Chrome Web Store 与 Microsoft Edge Add-ons 的提交草稿。提交前请核对商店后台字段与当前版本和隐私政策是否一致。
 
 - 支持与私下安全漏洞报告：`yhyzgn@gmail.com`（不要发送验证密钥、真实验证码或含密钥的备份）
 - 隐私政策源文件：[`public/privacy.html`](../public/privacy.html)（随扩展打包，可离线查看）
-- 公开隐私政策 URL：待部署公开 HTTPS 页面后填写；不能填写 `chrome-extension://` 或 `edge-extension://` 内部地址
-- 版本：`0.3.5`（源码版本，未上架）
+- 公开隐私政策 URL：https://yhyzgn.github.io/auri/privacy.html
+- 版本：`0.4.0`（未上架）
 - 许可证：MIT（见仓库 `LICENSE`，发布包另附 `public/third-party-notices.txt`）
 - 品牌名称查重：尚未证明；不要宣称 Auri 已取得品牌独占或商标注册
 

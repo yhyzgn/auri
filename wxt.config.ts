@@ -5,7 +5,7 @@ export default defineConfig({
   manifest: {
     name: 'Auri',
     description: '本地身份验证器，无主密码，离线生成验证码。请妥善保护浏览器资料与明文备份。',
-    version: '0.3.5',
+    version: '0.4.0',
     minimum_chrome_version: '124',
     permissions: ['clipboardWrite', 'activeTab', 'scripting'],
     optional_permissions: ['identity'],
