@@ -3,6 +3,7 @@ import { browser } from 'wxt/browser';
 import { createAccount, generateTotp } from '../../lib/otp';
 import { mergeImportedAccounts, parseImportFile, serializeOtpText } from '../../lib/import';
 import { readVault, recoverVault, writeVault } from '../../lib/storage';
+import { migrateTarget } from '../../lib/remote-target';
 import { parseBackup, serializeBackup } from '../../lib/vault';
 import type { Account, Algorithm, VaultRecord } from '../../lib/types';
 import { matchesAccountDomain, parseDomainRules } from '../../lib/domains';
@@ -145,6 +146,7 @@ export default function App() {
   useEffect(() => {
     alive.current = true;
     void load();
+    void migrateTarget();
     try { setPreferences(readPreferences()); }
     catch (cause) { setError(cause instanceof Error ? cause.message : '无法读取偏好设置。'); }
     return () => {
@@ -322,6 +324,10 @@ export default function App() {
   function exportBackup(format: 'json' | 'txt') {
     if (!usable) return;
     void perform(async () => {
+      if (!window.confirm(`确定导出 ${format.toUpperCase()}？文件含明文密钥，任何拿到文件的人都能生成验证码。请妥善保管，不要分享。`)) {
+        setNotice('已取消导出。');
+        return;
+      }
       const json = format === 'json';
       downloadFile(json ? serializeBackup(accounts) : serializeOtpText(accounts), json ? 'auri-backup' : 'auri-authenticator', format);
       setNotice(`已请求下载 ${format.toUpperCase()}，请在下载记录中确认。文件含明文密钥，请妥善保管。`);
@@ -357,7 +363,7 @@ export default function App() {
       const imported = parseImportFile(text);
       if (!imported.length) throw new Error('文件中没有可导入的密钥。');
       const result = mergeImportedAccounts(accounts, imported);
-      if (legacy && !window.confirm(`已验证 ${result.accounts.length} 个密钥。\n\n确定以这些密钥替换旧版加密保险库？这不会解密或合并旧密钥。原加密记录会在同一保存事务中先归档保留；建议先下载原加密备份。新密钥将以明文保存在本地。`)) return;
+      if (legacy && !window.confirm(`已验证 ${result.accounts.length} 个密钥。\n\n确定以这些密钥替换旧版加密保险库？这不会解密或合并旧密钥。原加密记录会在同一保存事务中先归档保留；建议先下载原加密备份。新密钥将在本地加密保存。`)) return;
       if (!await persist(result.accounts, ticket)) return;
       finishTransfer(`导入完成：新增 ${result.added} 个密钥，跳过 ${result.skipped} 个重复密钥。`);
     });
@@ -371,7 +377,7 @@ export default function App() {
       : legacy
       ? '确定替换旧版加密保险库？这不会解密或合并旧密钥。原加密记录会在同一保存事务中先归档保留；建议先下载原加密备份。'
       : `确定替换全部 ${accounts.length} 个本地密钥？现有密钥将被覆盖，无法撤销。建议先取消并导出当前备份。`;
-    if (!window.confirm(`备份已验证，包含 ${restored.length} 个密钥。\n\n${warning}\n\n恢复后的密钥将以明文保存在本地。`)) {
+    if (!window.confirm(`备份已验证，包含 ${restored.length} 个密钥。\n\n${warning}\n\n恢复后的密钥将在本地加密保存。`)) {
       setNotice('已取消恢复，本地密钥未更改。');
       return;
     }
@@ -477,7 +483,7 @@ export default function App() {
           {usable && (!accounts.length ? <section className="empty-state"><h2>还没有本地密钥</h2><p>打开右上角设置，扫码添加或导入密钥。</p></section> : <AccountList accounts={filtered} busy={busy} onFill={fillAccount} />)}
         </>}
       </main>
-      {view === 'accounts' && <footer className="security-footer">离线生成验证码 · 本地密钥未加密</footer>}
+      {view === 'accounts' && <footer className="security-footer">离线生成验证码 · 无需主密码</footer>}
     </div>
   );
 }

@@ -4,8 +4,8 @@ export default defineConfig({
   modules: ['@wxt-dev/module-react'],
   manifest: {
     name: 'Auri',
-    description: '本地身份验证器，无主密码，离线生成验证码。请妥善保护浏览器资料与明文备份。',
-    version: '0.4.0',
+    description: '在浏览器中离线生成两步验证码，按网站筛选并一键填充。支持网页扫码、本机加密存储和手动加密备份。',
+    version: '0.4.1',
     minimum_chrome_version: '124',
     permissions: ['clipboardWrite', 'activeTab', 'scripting'],
     optional_permissions: ['identity'],

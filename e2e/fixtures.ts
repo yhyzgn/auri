@@ -54,7 +54,7 @@ export const test = base.extend<AuriFixtures & AuriOptions>({
     try {
       await consentPage.goto(url);
       if (dataConsent) {
-        await consentPage.getByRole('checkbox', { name: '我已了解以上数据处理方式和明文存储风险，同意继续使用 Auri。', exact: true }).check();
+        await consentPage.getByRole('checkbox', { name: '我已了解本地加密的保护范围和明文导出风险，同意继续使用 Auri。', exact: true }).check();
         await consentPage.getByRole('button', { name: '我已了解并继续', exact: true }).click();
         await expect(consentPage.getByRole('button', { name: '设置', exact: true })).toBeVisible();
       }

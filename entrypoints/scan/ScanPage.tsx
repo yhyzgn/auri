@@ -193,7 +193,7 @@ export default function ScanPage() {
         {candidate && <section className="scan-preview" aria-labelledby="preview-heading">
           <h2 id="preview-heading">确认添加密钥</h2>
           <dl><dt>密钥名称</dt><dd>{candidate.issuer}</dd><dt>备注</dt><dd>{candidate.label || '未填写'}</dd><dt>算法</dt><dd>{candidate.algorithm}</dd><dt>位数</dt><dd>{candidate.digits} 位</dd><dt>周期</dt><dd>{candidate.period} 秒</dd></dl>
-          <p className="hint">请确认二维码来自可信服务。密钥将以明文保存在本机。</p>
+          <p className="hint">请确认二维码来自可信服务。密钥将在本机加密保存。</p>
           <button className="primary full" type="button" disabled={busy} onClick={() => void save()}>{busy ? '正在保存…' : '保存密钥'}</button>
         </section>}
         {!busy && <button className="secondary full" type="button" onClick={() => void scan(true)}>重新框选二维码</button>}

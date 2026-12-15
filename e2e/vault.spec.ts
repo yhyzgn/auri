@@ -74,6 +74,7 @@ test('exports plaintext backup and restores without a password or merging', asyn
   await expect(page.getByRole('listitem')).toHaveCount(1);
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await page.getByRole('button', { name: '导入与备份', exact: true }).click();
+  page.once('dialog', dialog => dialog.accept());
   const downloaded = page.waitForEvent('download');
   await page.getByRole('button', { name: '导出 JSON', exact: true }).click();
   const path = await (await downloaded).path();
@@ -122,13 +123,27 @@ for (const format of ['JSON', 'TXT'] as const) {
     await page.getByRole('button', { name: '保存密钥', exact: true }).click();
     await expect(page.getByText('密钥已保存。', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: '导入与备份', exact: true }).click();
+    const exportButton = page.getByRole('button', { name: `导出 ${format}`, exact: true });
+    const downloads: string[] = [];
+    page.on('download', file => downloads.push(file.suggestedFilename()));
+    const dismissed = page.waitForEvent('dialog').then(async dialog => {
+      await dialog.dismiss();
+      return dialog.message();
+    });
+    await exportButton.click();
+    expect(await dismissed).toContain(`导出 ${format}？文件含明文密钥`);
+    await expect(page.getByText('已取消导出。', { exact: true })).toBeVisible();
+    expect(downloads).toEqual([]);
+    page.once('dialog', dialog => dialog.accept());
     const downloaded = page.waitForEvent('download');
-    await page.getByRole('button', { name: `导出 ${format}`, exact: true }).click();
+    await exportButton.click();
     const file = await downloaded;
     expect(file.suggestedFilename()).toMatch(new RegExp(`\\.${format.toLowerCase()}$`));
     const path = testInfo.outputPath(file.suggestedFilename());
     await file.saveAs(path);
     const text = await readFile(path, 'utf8');
+    expect(downloads).toEqual([file.suggestedFilename()]);
+    expect(text).toContain(secret);
     if (format === 'JSON') {
       expect(JSON.parse(text)).toMatchObject({ format: 'auri-backup', version: 2, accounts: [
         { issuer: 'Synthetic', label: '演示 + 测试', algorithm: 'SHA-256', digits: 8, period: 45, domains: ['*.example.test'] },

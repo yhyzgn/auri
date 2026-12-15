@@ -160,9 +160,10 @@ function About() {
     <div className="settings-about">
       <p><strong>Auri</strong> <span className="muted">版本 {browser.runtime.getManifest().version}</span></p>
       <p>无需注册或主密码，离线生成验证码。远程备份由你手动发起，在本机加密后上传，不自动同步。</p>
-      <aside className="notice" aria-label="明文存储风险">
-        <strong>本地存储和导出文件均为明文</strong>
-        <p>请保护设备与备份，不要分享密钥。卸载扩展或清除浏览器资料可能导致密钥丢失。</p>
+      <aside className="notice" aria-label="本地加密与导出风险">
+        <strong>本地密钥加密保存，导出的 JSON、TXT 含明文密钥</strong>
+        <p>密钥、名称、备注、网站规则和记住的备份位置使用 AES-256-GCM 加密。加密密钥保存在当前浏览器配置文件中，能使用此配置文件的人也能打开 Auri。</p>
+        <p>请勿分享导出文件。卸载扩展或清除浏览器资料可能导致密钥丢失。</p>
       </aside>
       <details className="field-details">
         <summary>网站图标、填充与扫码</summary>

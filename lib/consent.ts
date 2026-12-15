@@ -1,5 +1,5 @@
 const CONSENT_KEY = 'auri-data-use-consent';
-const CONSENT_VERSION = '2026-12-14-remote-backup';
+const CONSENT_VERSION = '2026-12-15-local-encryption';
 
 export function readDataUseConsent(): boolean {
   try {

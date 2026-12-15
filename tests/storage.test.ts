@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
-import { beforeEach, expect, test } from 'bun:test';
-import { readVault, recoverVault, writeVault } from '../lib/storage';
+import { beforeEach, expect, spyOn, test } from 'bun:test';
+import { seal, type Sealed } from '../lib/local-crypto';
+import { openDatabase, readVault, recoverVault, writeVault } from '../lib/storage';
 import { createAccount } from '../lib/otp';
 import { parseBackup, serializeBackup } from '../lib/vault';
 
@@ -13,13 +14,10 @@ const legacy = { revision: 'legacy-revision', envelope: {
   cipher: { name: 'AES-GCM', iv: 'synthetic-iv', data: 'synthetic-ciphertext' },
 } };
 
+const plaintext = { format: 'auri-local', version: 2, revision: 'previous', accounts } as const;
+
 async function rawRecord(key: string, ...value: unknown[]): Promise<unknown> {
-  const opened = Promise.withResolvers<IDBDatabase>();
-  const request = indexedDB.open('auri', 1);
-  request.onupgradeneeded = () => request.result.createObjectStore('vault');
-  request.onsuccess = () => opened.resolve(request.result);
-  request.onerror = () => opened.reject(request.error);
-  const database = await opened.promise;
+  const database = await openDatabase();
   const transaction = database.transaction('vault', value.length ? 'readwrite' : 'readonly');
   const store = transaction.objectStore('vault');
   const operation = value.length ? store.put(value[0], key) : store.get(key);
@@ -27,6 +25,23 @@ async function rawRecord(key: string, ...value: unknown[]): Promise<unknown> {
   transaction.oncomplete = () => { database.close(); completed.resolve(operation.result); };
   transaction.onabort = () => { database.close(); completed.reject(transaction.error); };
   return completed.promise;
+}
+
+async function rawPrimary() {
+  return await rawRecord('primary') as { format: string; version: number; revision: string; sealed: Sealed };
+}
+
+async function changeDuringEncryption<T>(replacement: unknown, operation: () => Promise<T>): Promise<T> {
+  const encrypt = crypto.subtle.encrypt.bind(crypto.subtle);
+  const spy = spyOn(crypto.subtle, 'encrypt').mockImplementationOnce(async (algorithm, key, data) => {
+    await rawRecord('primary', replacement);
+    return encrypt(algorithm, key, data);
+  });
+  try {
+    return await operation();
+  } finally {
+    spy.mockRestore();
+  }
 }
 
 beforeEach(async () => {
@@ -37,14 +52,107 @@ beforeEach(async () => {
   await promise;
 });
 
-test('persists versioned plaintext accounts across separate reads', async () => {
+test('stores only authenticated ciphertext, retaining the v2 account API and rotating the IV on writes', async () => {
   expect(await readVault()).toBeNull();
   const record = await writeVault(accounts, null);
   expect(record).toEqual({ format: 'auri-local', version: 2, revision: expect.any(String), accounts });
+  const raw = await rawPrimary();
+  expect(raw).toEqual({ format: 'auri-local', version: 3, revision: record.revision, sealed: expect.any(Object) });
+  const algorithm: AesKeyAlgorithm = { name: 'AES-GCM', length: 256 };
+  expect(raw.sealed.key.algorithm).toEqual(algorithm);
+  expect(raw.sealed.key.extractable).toBe(false);
+  expect(raw.sealed.iv.byteLength).toBe(12);
+  expect(raw.sealed.data).toBeInstanceOf(ArrayBuffer);
+  for (const field of [account.secret, account.issuer, account.label]) {
+    expect(JSON.stringify(raw)).not.toContain(field);
+    expect(new TextDecoder().decode(raw.sealed.data)).not.toContain(field);
+  }
   expect(await readVault()).toEqual(record);
-  const next = await writeVault([], record.revision);
+  const next = await writeVault(accounts, record.revision);
   expect(next.revision).not.toBe(record.revision);
+  expect((await rawPrimary()).sealed.iv).not.toEqual(raw.sealed.iv);
   expect(await readVault()).toEqual(next);
+});
+
+test('concurrent reads migrate a v2 primary without changing accounts or revision', async () => {
+  await rawRecord('primary', plaintext);
+  const results = await Promise.all([readVault(), readVault()]);
+  expect(results).toEqual([plaintext, plaintext]);
+  const raw = await rawPrimary();
+  expect(raw.version).toBe(3);
+  expect(raw.revision).toBe(plaintext.revision);
+  expect(JSON.stringify(raw)).not.toContain(account.secret);
+  expect(await readVault()).toEqual(plaintext);
+  expect((await rawPrimary()).sealed.iv).toEqual(raw.sealed.iv);
+});
+
+test('migration returns the newer record if another writer changes the v2 primary during encryption', async () => {
+  await rawRecord('primary', plaintext);
+  const newer = { ...plaintext, revision: 'updated', accounts: [] };
+  expect(await changeDuringEncryption(newer, readVault)).toEqual(newer);
+  expect(await readVault()).toEqual(newer);
+  expect((await rawPrimary()).version).toBe(3);
+});
+
+test('failed encryption leaves the original v2 primary healthy and ineligible for recovery', async () => {
+  await rawRecord('primary', plaintext);
+  const spy = spyOn(crypto.subtle, 'encrypt').mockRejectedValue(new Error('unavailable'));
+  try {
+    await expect(readVault()).rejects.toThrow('无法加密');
+    await expect(writeVault([], plaintext.revision)).rejects.toThrow('无法加密');
+    await expect(recoverVault([])).rejects.toThrow('未覆盖任何数据');
+    expect(await rawRecord('primary')).toEqual(plaintext);
+  } finally {
+    spy.mockRestore();
+  }
+  expect(await readVault()).toEqual(plaintext);
+});
+
+test('unavailable decryption never authorizes recovery over healthy ciphertext', async () => {
+  const record = await writeVault(accounts, null);
+  const spy = spyOn(crypto.subtle, 'decrypt').mockRejectedValue(new Error('unavailable'));
+  try {
+    await expect(readVault()).rejects.toThrow('无法解密');
+    await expect(recoverVault([])).rejects.toThrow('无法解密');
+    await expect(writeVault([], record.revision)).rejects.toThrow('无法解密');
+  } finally {
+    spy.mockRestore();
+  }
+  expect(await readVault()).toEqual(record);
+});
+
+test('a changed revision invalidates authentication even if the caller supplies the changed revision', async () => {
+  await writeVault(accounts, null);
+  const changed = { ...await rawPrimary(), revision: 'changed' };
+  await rawRecord('primary', changed);
+  await expect(readVault()).rejects.toThrow('保险库记录损坏');
+  await expect(writeVault([], changed.revision)).rejects.toThrow('保险库记录损坏');
+  expect((await rawPrimary()).revision).toBe(changed.revision);
+});
+
+test('rejects same-revision ciphertext damage during a save and allows explicit encrypted recovery', async () => {
+  const record = await writeVault(accounts, null);
+  const changed = await rawPrimary();
+  const bytes = new Uint8Array(changed.sealed.data);
+  bytes[0] = bytes[0]! ^ 1;
+  await expect(changeDuringEncryption(changed, () => writeVault([], record.revision))).rejects.toThrow('已在其他窗口更改');
+  await expect(readVault()).rejects.toThrow('保险库记录损坏');
+  await expect(writeVault([], record.revision)).rejects.toThrow('保险库记录损坏');
+  expect(new Uint8Array((await rawPrimary()).sealed.data)).toEqual(bytes);
+  const recovered = await recoverVault(accounts);
+  expect((await rawPrimary()).version).toBe(3);
+  expect(await readVault()).toEqual(recovered);
+  await expect(recoverVault([])).rejects.toThrow('未覆盖任何数据');
+});
+
+test('authenticated data still needs a valid account schema and matching inner revision', async () => {
+  for (const text of ['{', JSON.stringify({ ...plaintext, accounts: [account, account] }),
+    JSON.stringify({ ...plaintext, revision: 'different' })]) {
+    const sealed = await seal(text, `auri-local:v3:${plaintext.revision}`);
+    await rawRecord('primary', { format: plaintext.format, version: 3, revision: plaintext.revision, sealed });
+    await expect(readVault()).rejects.toThrow('保险库记录损坏');
+    await expect(writeVault([], plaintext.revision)).rejects.toThrow('保险库记录损坏');
+  }
 });
 
 test('preserves empty and old nonempty notes through IDB reads and backup restore', async () => {
@@ -53,7 +161,7 @@ test('preserves empty and old nonempty notes through IDB reads and backup restor
   const record = await writeVault(original, null);
   const reloaded = await readVault();
   expect(reloaded).toEqual({ ...record, accounts: original });
-  if (!reloaded || !('accounts' in reloaded)) throw new Error('Expected a plaintext vault');
+  if (!reloaded || !('accounts' in reloaded)) throw new Error('Expected an account list');
   const restored = parseBackup(serializeBackup(reloaded.accounts));
   expect(restored).toEqual(original);
   const next = await writeVault(restored, record.revision);
@@ -74,7 +182,9 @@ test('allows only one simultaneous first writer', async () => {
   expect(await readVault()).toMatchObject({ accounts });
 });
 
-test.each([null, {}, { revision: null, envelope: legacy.envelope }, { revision: 42 },
+test.each([undefined, null, {}, { revision: null, envelope: legacy.envelope }, { revision: 42 },
+  { format: 'auri-local', version: 3, revision: 'bad', sealed: {} },
+  { format: 'auri-local', version: 3, revision: 'bad', accounts },
   { revision: 'bad', envelope: null }, { revision: 'bad', envelope: [] },
   { format: 'auri-local', version: 1, revision: 'bad', accounts: [] },
   { format: 'auri-local', version: 2, revision: 'bad', accounts: [account, account] },
@@ -153,7 +263,7 @@ test('persists domain rules through independent IDB reads, backup restore and CA
   scoped.domains[0] = 'changed.example';
   const reloaded = await readVault();
   expect(reloaded).toEqual(record);
-  if (!reloaded || !('accounts' in reloaded)) throw new Error('Expected a plaintext vault');
+  if (!reloaded || !('accounts' in reloaded)) throw new Error('Expected an account list');
   const restored = parseBackup(serializeBackup(reloaded.accounts));
   const next = await writeVault([...restored, { ...account, id: crypto.randomUUID() }], record.revision);
   expect(await readVault()).toEqual(next);

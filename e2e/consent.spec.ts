@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures';
 import type { Page } from '@playwright/test';
 
-const CONSENT_CHECKBOX = '我已了解以上数据处理方式和明文存储风险，同意继续使用 Auri。';
+const CONSENT_CHECKBOX = '我已了解本地加密的保护范围和明文导出风险，同意继续使用 Auri。';
 const CONSENT_BUTTON = '我已了解并继续';
 
 async function accept(page: Page) {
@@ -64,6 +64,9 @@ test.describe('data-use consent gate', () => {
     const checkbox = page.getByRole('checkbox', { name: CONSENT_CHECKBOX, exact: true });
     const continueButton = page.getByRole('button', { name: CONSENT_BUTTON, exact: true });
     await expect(checkbox).toBeVisible();
+    const notice = page.getByRole('complementary', { name: '重要安全提示' });
+    await expect(notice).toContainText('导出的 JSON、TXT 含明文密钥');
+    await expect(notice).toContainText(/无需主密码.*能使用此配置文件的人也能打开 Auri/);
     await expect(continueButton).toBeDisabled();
     await expect(page.getByRole('button', { name: '设置', exact: true })).toHaveCount(0);
     await expect(page.getByRole('heading', { name: '设置', exact: true })).toHaveCount(0);
@@ -124,6 +127,75 @@ test.describe('data-use consent gate', () => {
     expect(await events(page)).not.toContain('permissions.request');
     expect(await events(page)).not.toContain('identity.launchWebAuthFlow');
     expect(network).toEqual([]);
+  });
+
+  test('migrates a v2 vault only after renewed consent and reopens it without a password', async ({ extensionContext, extensionUrl }) => {
+    const page = await extensionContext.newPage();
+    await page.goto(extensionUrl);
+    await page.evaluate(async () => {
+      localStorage.setItem('auri-data-use-consent', '2026-12-14-remote-backup');
+      const opened = Promise.withResolvers<IDBDatabase>();
+      const request = indexedDB.open('auri', 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('vault');
+      request.onsuccess = () => opened.resolve(request.result);
+      request.onerror = () => opened.reject(request.error);
+      const database = await opened.promise;
+      const transaction = database.transaction('vault', 'readwrite');
+      const completed = Promise.withResolvers<void>();
+      transaction.oncomplete = () => completed.resolve();
+      transaction.onabort = () => completed.reject(transaction.error);
+      transaction.objectStore('vault').put({
+        format: 'auri-local', version: 2, revision: crypto.randomUUID(),
+        accounts: [{
+          id: crypto.randomUUID(), issuer: 'Synthetic', label: 'Migration', secret: 'JBSWY3DPEHPK3PXP',
+          algorithm: 'SHA-256', digits: 8, period: 45,
+        }],
+      }, 'primary');
+      database.close();
+      await completed.promise;
+    });
+    await instrumentBrowserApis(page);
+    await page.reload();
+    await expect(page.getByRole('checkbox', { name: CONSENT_CHECKBOX, exact: true })).toBeVisible();
+    expect(await events(page)).toEqual([]);
+    await accept(page);
+    const account = { name: '填充 Synthetic · Migration 的验证码', exact: true };
+    await expect(page.getByRole('button', account)).toBeVisible();
+    const storage = await page.evaluate(async () => {
+      const opened = Promise.withResolvers<IDBDatabase>();
+      const request = indexedDB.open('auri', 1);
+      request.onsuccess = () => opened.resolve(request.result);
+      request.onerror = () => opened.reject(request.error);
+      const database = await opened.promise;
+      const transaction = database.transaction('vault');
+      const store = transaction.objectStore('vault');
+      const record = store.get('primary');
+      const records = store.getAll();
+      const completed = Promise.withResolvers<void>();
+      transaction.oncomplete = () => completed.resolve();
+      transaction.onabort = () => completed.reject(transaction.error);
+      database.close();
+      await completed.promise;
+      const primary = record.result;
+      const { key, iv, data } = primary.sealed;
+      const serialized = JSON.stringify(records.result);
+      return {
+        format: primary.format, version: primary.version, algorithm: key.algorithm,
+        protectedKey: key instanceof CryptoKey && !key.extractable,
+        validIv: iv instanceof Uint8Array && iv.byteLength === 12,
+        ciphertext: data instanceof ArrayBuffer && data.byteLength > 16,
+        plaintext: /accounts|Synthetic|Migration/.test(serialized) || serialized.includes('JBSWY3DPEHPK3PXP'),
+      };
+    });
+    expect(storage).toEqual({
+      format: 'auri-local', version: 3, algorithm: { name: 'AES-GCM', length: 256 },
+      protectedKey: true, validIv: true, ciphertext: true, plaintext: false,
+    });
+    await page.close();
+    const reopened = await extensionContext.newPage();
+    await reopened.goto(extensionUrl);
+    await expect(reopened.getByRole('button', account)).toHaveAccessibleDescription(/^验证码 \d{8}$/);
+    await expect(reopened.locator('input[type=password]')).toHaveCount(0);
   });
 
   test('persists an accepted decision across extension page reopen', async ({ extensionContext, extensionUrl }) => {

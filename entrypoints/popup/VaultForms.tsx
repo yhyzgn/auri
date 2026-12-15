@@ -48,7 +48,7 @@ export function AddAccountForm({ busy, onSubmit, onScan }: FormProps & { onScan:
           <IdentityFields />
           <label htmlFor="account-secret">设置密钥（Base32）</label>
           <input id="account-secret" name="secret" type="password" maxLength={1024} required autoComplete="off" spellCheck={false} autoCapitalize="characters" aria-describedby="secret-hint" />
-          <p id="secret-hint" className="hint">请填写服务提供的密钥，勿填登录密码或验证码。本地明文保存。</p>
+          <p id="secret-hint" className="hint">请填写服务提供的密钥，勿填登录密码或验证码。密钥在本地加密保存。</p>
           <details className="field-details parameters">
             <summary>验证参数</summary>
             <div className="parameter-grid">
@@ -105,7 +105,7 @@ export function ImportForm({ busy, legacy, onSubmit }: FormProps & { legacy: boo
           <label htmlFor="import-file">密钥文件</label>
           <input id="import-file" type="file" name="otp-file" accept=".json,application/json,.txt,text/plain" required aria-describedby="import-limit import-warning" autoFocus />
           <p className="hint" id="import-limit">Auri JSON 或 Authenticator TXT（每行一个 otpauth://totp 地址）。UTF-8 编码，最多 1 MiB、1000 条密钥。</p>
-          <p className="hint">文件与本地存储均含明文密钥，请勿分享。</p>
+          <p className="hint">导入后在本地加密保存。原文件含明文密钥，请勿分享。</p>
           <button type="submit" className="primary full">{busy ? '正在导入…' : legacy ? '验证并继续' : '合并导入'}</button>
         </fieldset>
       </form>

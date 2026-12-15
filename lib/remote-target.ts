@@ -1,4 +1,6 @@
+import { seal, unseal, type Sealed } from './local-crypto';
 import { BackupError } from './remote-crypto';
+import { openDatabase } from './storage';
 
 export type RemoteTarget =
   | { provider: 'drive'; clientId: string }
@@ -65,19 +67,54 @@ export function targetOrigin(target: RemoteTarget) {
   return target.provider === 'github' && repo.origin === 'https://github.com' ? 'https://api.github.com' : repo.origin;
 }
 
-export function rememberedTarget(): RemoteTarget | null {
+async function locationRecord(update?: Sealed | null): Promise<Sealed | undefined> {
+  const db = await openDatabase();
   try {
-    const value = localStorage.getItem(storageKey);
-    return value ? validateTarget(JSON.parse(value)) : null;
-  } catch {
-    return null;
+    const tx = db.transaction('vault', update === undefined ? 'readonly' : 'readwrite');
+    const store = tx.objectStore('vault');
+    const read = update === undefined ? store.get(storageKey) : null;
+    if (update === null) store.delete(storageKey);
+    else if (update) store.put(update, storageKey);
+    return await new Promise<Sealed | undefined>((resolve, reject) => {
+      tx.oncomplete = () => resolve(read?.result);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
   }
 }
 
-export function rememberTarget(target: RemoteTarget | null): boolean {
+export async function migrateTarget(): Promise<void> {
   try {
-    if (target) localStorage.setItem(storageKey, JSON.stringify(validateTarget(target)));
-    else localStorage.removeItem(storageKey);
+    if (localStorage.getItem(storageKey) === null) return;
+    await navigator.locks.request(storageKey, async () => {
+      const previous = localStorage.getItem(storageKey);
+      if (previous === null) return;
+      if (!await locationRecord()) {
+        const target = validateTarget(JSON.parse(previous));
+        await locationRecord(await seal(JSON.stringify(target), storageKey));
+      }
+      localStorage.removeItem(storageKey);
+    });
+  } catch {
+    // Leave the old preference intact on failure. The backup panel reports it.
+  }
+}
+
+export async function rememberedTarget(): Promise<RemoteTarget | null> {
+  await migrateTarget();
+  if (localStorage.getItem(storageKey) !== null) throw new BackupError('无法加密旧备份位置。');
+  const record = await locationRecord();
+  return record ? validateTarget(JSON.parse(await unseal(record, storageKey))) : null;
+}
+
+export async function rememberTarget(target: RemoteTarget | null): Promise<boolean> {
+  try {
+    await navigator.locks.request(storageKey, async () => {
+      const record = target ? await seal(JSON.stringify(validateTarget(target)), storageKey) : null;
+      await locationRecord(record);
+      localStorage.removeItem(storageKey);
+    });
     return true;
   } catch {
     return false;

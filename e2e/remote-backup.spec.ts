@@ -101,6 +101,31 @@ async function routeFiles(page: Page) {
   return { calls, stored: () => stored };
 }
 
+test('migrates a remembered WebDAV destination without retaining its plaintext or credentials', async ({ extensionContext, extensionUrl }) => {
+  const page = await extensionContext.newPage();
+  await page.goto(extensionUrl);
+  await page.evaluate(url => localStorage.setItem('auri-remote-location', JSON.stringify({ provider: 'webdav', url })), davUrl);
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('auri-remote-location'))).toBeNull();
+  await page.goto(`${extensionUrl}?remote=1`);
+  await expect(locationField(page)).toHaveValue(davUrl);
+  await expect(page.getByLabel('WebDAV 应用密码')).toHaveValue('');
+  const encrypted = await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('auri');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const request = db.transaction('vault').objectStore('vault').get('auri-remote-location');
+    db.close();
+    return new Promise<boolean>((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result.key.extractable === false && request.result.data instanceof ArrayBuffer && !('url' in request.result));
+      request.onerror = () => reject(request.error);
+    });
+  });
+  expect(encrypted).toBe(true);
+});
+
 test('WebDAV manual encrypted backup remembers only the location, rejects wrong keys and restores after confirmation', async ({ extensionContext, extensionUrl }) => {
   const editor = await extensionContext.newPage();
   await editor.goto(extensionUrl);
@@ -131,7 +156,7 @@ test('WebDAV manual encrypted backup remembers only the location, rejects wrong 
   expect(service.calls[1]!.headers.get('if-none-match')).toBe('*');
   expect(JSON.parse(service.stored()).format).toBe('auri-remote');
   const local = await page.evaluate(() => JSON.stringify(localStorage));
-  expect(local).toContain(davUrl);
+  expect(local).not.toContain(davUrl);
   for (const value of [secret, username, credential, phrase, 'Synthetic']) {
     expect(local).not.toContain(value);
     expect(service.stored()).not.toContain(value);
@@ -166,7 +191,12 @@ test('WebDAV manual encrypted backup remembers only the location, rejects wrong 
   expect(await dismissed).toContain('替换全部 2 个本地密钥');
   await expect(page.getByText('已取消恢复，本地密钥未更改。')).toBeVisible();
   await page.getByRole('button', { name: '清除已记住的位置' }).click();
-  expect(await page.evaluate(() => localStorage.getItem('auri-remote-location'))).toBeNull();
+  await expect(locationField(page)).toHaveValue('');
+  await page.reload();
+  await expect(page.getByLabel('Google OAuth 客户端 ID')).toBeEnabled();
+  await simulateGrants(page);
+  await page.getByRole('radio', { name: 'WebDAV' }).check();
+  await expect(locationField(page)).toHaveValue('');
   await locationField(page).fill(davUrl);
   await fillDav(page);
   page.once('dialog', dialog => dialog.accept());

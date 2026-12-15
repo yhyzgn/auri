@@ -40,9 +40,11 @@ function destination(target: RemoteTarget) {
 }
 
 export function RemoteBackup({ accounts, revision, busy, canBackup, onRestore }: RemoteBackupProps) {
-  const [saved, setSaved] = useState(rememberedTarget);
-  const [remember, setRemember] = useState(Boolean(saved));
-  const [target, setTarget] = useState<RemoteTarget>(() => saved ?? initialTarget('drive'));
+  const [saved, setSaved] = useState<RemoteTarget | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [unreadable, setUnreadable] = useState(false);
+  const [remember, setRemember] = useState(false);
+  const [target, setTarget] = useState<RemoteTarget>(() => initialTarget('drive'));
   const [running, setRunning] = useState<'backup' | 'restore' | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -61,7 +63,19 @@ export function RemoteBackup({ accounts, revision, busy, canBackup, onRestore }:
   }
 
   useLayoutEffect(() => {
+    let closed = false;
+    void rememberedTarget().then(value => {
+      if (closed || !value) return;
+      setSaved(value);
+      setRemember(true);
+      setTarget(value);
+    }, () => {
+      if (closed) return;
+      setUnreadable(true);
+      setError('无法读取已记住的位置。请清除后重新填写，远端文件不受影响。');
+    }).finally(() => { if (!closed) setLoading(false); });
     function cancel() {
+      closed = true;
       active.current?.abort();
       active.current = null;
       clearSecrets();
@@ -80,14 +94,18 @@ export function RemoteBackup({ accounts, revision, busy, canBackup, onRestore }:
     setError('');
   }
 
-  function forget() {
-    if (!rememberTarget(null)) {
+  async function forget(reset: boolean) {
+    setLoading(true);
+    const cleared = await rememberTarget(null);
+    setLoading(false);
+    if (!cleared) {
       setError('浏览器未能清除位置，请检查本地存储权限。');
       return;
     }
     setRemember(false);
     setSaved(null);
-    changeTarget(initialTarget(provider));
+    setUnreadable(false);
+    if (reset) changeTarget(initialTarget(provider));
   }
 
   async function transfer(action: 'backup' | 'restore') {
@@ -106,7 +124,7 @@ export function RemoteBackup({ accounts, revision, busy, canBackup, onRestore }:
       operation.signal.throwIfAborted();
       clearSecrets();
       if (result && !await onRestore(result)) return;
-      const savedLocation = remember && rememberTarget(location);
+      const savedLocation = remember && await rememberTarget(location);
       if (operation.signal.aborted) return;
       if (savedLocation) setSaved(location);
       if (!result) setNotice(`已加密备份 ${accounts.length} 个密钥。${remember && !savedLocation ? '浏览器未能记住备份位置。' : ''}`);
@@ -124,7 +142,7 @@ export function RemoteBackup({ accounts, revision, busy, canBackup, onRestore }:
 
   return (
     <div className="remote-backup">
-      <fieldset disabled={busy || running !== null}>
+      <fieldset disabled={busy || loading || running !== null}>
         <legend>备份位置</legend>
         <div className="remote-locations">
           {locations.map(([key, label]) => (
@@ -191,13 +209,13 @@ export function RemoteBackup({ accounts, revision, busy, canBackup, onRestore }:
           <label className="remote-remember">
             <input type="checkbox" checked={remember} onChange={event => {
               if (event.target.checked) setRemember(true);
-              else if (saved && !rememberTarget(null)) setError('浏览器未能清除位置，请检查本地存储权限。');
-              else { setRemember(false); setSaved(null); }
+              else if (saved) void forget(false);
+              else setRemember(false);
             }} />记住备份位置
           </label>
-          {saved && <button type="button" className="text-button" onClick={forget}>清除已记住的位置</button>}
+          {(saved || unreadable) && <button type="button" className="text-button" onClick={() => void forget(true)}>清除已记住的位置</button>}
         </div>
-        {remember && <p className="hint">成功后仅在本机保存位置，请勿在地址或路径中包含凭据。</p>}
+        {remember && <p className="hint">成功后仅在本机加密保存位置，请勿在地址或路径中包含凭据。</p>}
         {saved && destination(saved) === destination(target) && <p className="remote-destination">已记住的位置：{destination(saved)}</p>}
         <div className="remote-passphrase">
           <label htmlFor="remote-passphrase">备份口令</label>

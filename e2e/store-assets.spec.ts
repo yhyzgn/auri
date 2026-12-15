@@ -46,7 +46,7 @@ async function selectQr(site: Page) {
 }
 
 test('generates durable store screenshots from the real extension UI', async ({ extensionContext, extensionUrl }) => {
-  const output = resolve('store-assets');
+  const output = resolve('store-assets', process.env.AURI_BROWSER === 'edge' ? 'edge' : 'google');
   await mkdir(output, { recursive: true });
 
   const home = await extensionContext.newPage();
