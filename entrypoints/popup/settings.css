@@ -1,4 +1,26 @@
 .settings { min-width: 0; padding-bottom: 20px; }
+
+@media (width < 600px) and (height <= 600px) {
+  /* Request the full popup height even when opening from a short home screen.
+     Chromium can grant less space, so only the visible panel should scroll. */
+  :root:has(.settings-nav) { overflow: clip; }
+  body:has(.settings-nav) { height: 600px; }
+  .app-shell:has(.settings-nav) { height: 100vh; display: flex; flex-direction: column; }
+  :is(main, .settings):has(.settings-nav) { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .settings:has(.settings-nav) { padding-bottom: 0; }
+  .settings-nav + .settings-content {
+    flex: 1;
+    overflow-y: auto;
+    scrollbar-gutter: stable both-edges;
+    /* Borrow space from the shell for the 9px gutters and 4px focus rings. */
+    margin: -4px -13px 0;
+    padding: 4px 4px 20px;
+  }
+}
+@media (width >= 600px), (height > 600px) {
+  :root:has(.settings-nav) { scrollbar-gutter: stable both-edges; }
+}
+
 .settings-nav { display: flex; gap: 3px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
 .settings-nav button { flex: 1; min-width: 0; min-height: 42px; padding: 8px 2px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-size: 13px; white-space: nowrap; }
 .settings-nav button:hover:not(:disabled) { color: var(--teal); border-bottom-color: var(--field-edge); }
@@ -28,7 +50,7 @@
 .settings-data-tools .hint { margin-top: 4px; }
 .settings-data-tools .transfer-row { position: relative; padding-right: 32px; }
 .transfer-row a { color: var(--teal); text-decoration: none; }
-.transfer-row a::before { content: ''; position: absolute; inset: 2px -6px; border-radius: 7px; }
+.transfer-row a::before { content: ''; position: absolute; inset: 2px -4px; border-radius: 7px; }
 .transfer-row a::after { content: ''; position: absolute; top: 50%; right: 6px; width: 7px; height: 7px; border-top: 2px solid; border-right: 2px solid; transform: translateY(-50%) rotate(45deg); }
 .transfer-row a:hover:not([aria-disabled="true"])::before { background: color-mix(in srgb, var(--teal) 6%, transparent); }
 .replace-row a { color: var(--error); }

@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises';
 import { test, expect, openAction } from './fixtures';
 import type { Page } from '@playwright/test';
 import { fillOtpInput } from '../lib/fill';
@@ -15,12 +16,73 @@ async function add(page: Page, label: string, domains = '') {
   await expect(page.getByRole('button', { name: `填充 Synthetic${label ? ` · ${label}` : ''} 的验证码`, exact: true })).toBeVisible();
 }
 
+test('keeps the real action popup stable across long and short settings tabs', async ({ extensionContext, extensionUrl }, testInfo) => {
+  const site = await extensionContext.newPage();
+  await site.goto(extensionUrl);
+  await add(site, 'geometry');
+  await site.route('https://auri.test/', route => route.fulfill({ contentType: 'text/html', body: '<title>Fixture</title>' }));
+  await site.goto('https://auri.test/');
+  const popup = await openAction(extensionContext, site, extensionUrl);
+  // Remove the fixture's tab viewport override only on the toolbar popup.
+  const cdp = await extensionContext.newCDPSession(popup);
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+  await cdp.detach();
+  await popup.getByRole('button', { name: '设置', exact: true }).click();
+  const nav = popup.getByRole('navigation', { name: '设置分类' });
+  const measure = () => nav.evaluate(async navigation => {
+    await new Promise<number>(requestAnimationFrame);
+    await new Promise<number>(requestAnimationFrame);
+    const { width, height } = document.querySelector('.app-shell')!.getBoundingClientRect();
+    const header = document.querySelector('header')!.getBoundingClientRect();
+    const tabs = navigation.getBoundingClientRect();
+    const content = document.querySelector('.settings-content')!;
+    const contentBounds = content.getBoundingClientRect();
+    return {
+      viewport: { width: innerWidth, height: innerHeight },
+      shell: { width, height },
+      header: { x: header.x, width: header.width },
+      nav: { x: tabs.x, width: tabs.width },
+      content: { x: contentBounds.x, width: content.clientWidth },
+      overflow: document.documentElement.scrollWidth > innerWidth || content.scrollWidth > content.clientWidth,
+    };
+  });
+
+  const lastAction = popup.getByRole('button', { name: '删除此密钥', exact: true });
+  await expect(lastAction).toBeVisible();
+  const baseline = await measure();
+  const samples = [{ section: '密钥管理', ...baseline }];
+  await popup.getByText('匹配规则与网站图标', { exact: true }).click();
+  await expect(lastAction).not.toBeInViewport();
+  await lastAction.scrollIntoViewIfNeeded();
+  await expect(lastAction).toBeInViewport({ ratio: 1 });
+  await expect(nav).toBeInViewport({ ratio: 1 });
+  samples.push({ section: '密钥管理（展开）', ...await measure() });
+  for (const section of ['导入与备份', '偏好设置', '权限管理', '关于', '密钥管理']) {
+    await nav.getByRole('button', { name: section, exact: true }).click();
+    await expect(popup.getByRole('heading', { name: section, exact: true })).toBeInViewport();
+    if (section === '权限管理') await expect(popup.getByText('identity 未授予', { exact: true })).toBeVisible();
+    samples.push({ section, ...await measure() });
+  }
+  await writeFile(testInfo.outputPath('settings-geometry.json'), JSON.stringify(samples, null, 2));
+  for (const sample of samples) {
+    expect(sample.overflow, sample.section).toBe(false);
+    expect(sample.viewport, sample.section).toEqual(baseline.viewport);
+    for (const part of ['shell', 'header', 'nav', 'content'] as const) {
+      expect(sample[part].width, `${sample.section} ${part}`).toBeCloseTo(baseline[part].width, 0);
+    }
+    expect(sample.shell.height, sample.section).toBeCloseTo(baseline.shell.height, 0);
+    expect(sample.header.x, sample.section).toBeCloseTo(baseline.header.x, 0);
+    expect(sample.nav.x, sample.section).toBeCloseTo(baseline.nav.x, 0);
+    expect(sample.content.x, sample.section).toBeCloseTo(baseline.content.x, 0);
+  }
+});
 
 test('keeps settings headings undecorated and controls keyboard-visible with themed scrollbars', async ({ extensionContext, extensionUrl }, testInfo) => {
   const page = await extensionContext.newPage();
   await page.setViewportSize({ width: 369, height: 600 });
   await page.goto(extensionUrl);
   await add(page, 'appearance');
+  const scrollTop = () => page.locator('.settings-content').evaluate(content => content.scrollTop);
   await page.getByRole('button', { name: '设置', exact: true }).click();
   for (const theme of ['light', 'dark']) {
     await page.getByRole('button', { name: '偏好设置', exact: true }).click();
@@ -31,7 +93,7 @@ test('keeps settings headings undecorated and controls keyboard-visible with the
     await expect(heading).toBeFocused();
     await expect(heading).toHaveCSS('outline-style', 'none');
     await page.keyboard.press('Control+Home');
-    await expect.poll(() => page.evaluate(() => Math.max(document.scrollingElement?.scrollTop ?? 0, document.body.scrollTop))).toBe(0);
+    await expect.poll(scrollTop).toBe(0);
     for (const width of [320, 377]) {
       await page.setViewportSize({ width, height: 600 });
       const bounds = await page.getByRole('navigation', { name: '设置分类', exact: true }).getByRole('button').evaluateAll(buttons => buttons.map(button => {
@@ -54,10 +116,10 @@ test('keeps settings headings undecorated and controls keyboard-visible with the
     await expect(addButton).toHaveCSS('outline-style', 'solid');
     await page.getByText('匹配规则与网站图标', { exact: true }).click();
     await addButton.focus();
-    const previousScroll = await page.evaluate(() => Math.max(document.scrollingElement?.scrollTop ?? 0, document.body.scrollTop));
+    const previousScroll = await scrollTop();
     await page.mouse.move(300, 500);
     await page.mouse.wheel(0, 400);
-    await expect.poll(() => page.evaluate(() => Math.max(document.scrollingElement?.scrollTop ?? 0, document.body.scrollTop))).toBeGreaterThan(previousScroll);
+    await expect.poll(scrollTop).toBeGreaterThan(previousScroll);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
 });
