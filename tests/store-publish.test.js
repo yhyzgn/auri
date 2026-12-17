@@ -24,15 +24,16 @@ function scenario(store, responses, config = env) {
 test('Chrome waits for processing and requests standard review with the release ZIP', async () => {
   const { calls, result } = scenario('chrome', [
     { itemId }, { itemId, uploadState: 'IN_PROGRESS' }, { itemId, lastAsyncUploadState: 'IN_PROGRESS' },
-    { itemId, lastAsyncUploadState: 'SUCCEEDED' }, { itemId, state: 'PENDING_REVIEW' },
+    { itemId, lastAsyncUploadState: 'SUCCEEDED' },
+    { itemId, state: 'PENDING_REVIEW', warningInfo: { warnings: [{ description: 'Check listing translations.' }] } },
   ]);
-  expect(await result).toContain('PENDING_REVIEW');
+  expect(await result).toContain('PENDING_REVIEW (Check listing translations.)');
   const base = `https://chromewebstore.googleapis.com/v2/publishers/publisher/items/${itemId}`;
   expect(calls.map(call => call.url)).toEqual([`${base}:fetchStatus`, `${base.replace('/v2/', '/upload/v2/')}:upload`,
     `${base}:fetchStatus`, `${base}:fetchStatus`, `${base}:publish`]);
   expect(calls[1].body).toBe(zip);
   expect(calls[1].headers.Authorization).toBe('Bearer test-only');
-  expect(JSON.parse(calls[4].body)).toEqual({ publishType: 'DEFAULT_PUBLISH', blockOnWarnings: true });
+  expect(JSON.parse(calls[4].body)).toEqual({ publishType: 'DEFAULT_PUBLISH' });
 });
 
 test('Chrome skips an already published release even on rerun', async () => {

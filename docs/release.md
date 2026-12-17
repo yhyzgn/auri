@@ -118,7 +118,7 @@ gcloud iam workload-identity-pools providers describe github --project="$PROJECT
   --location=global --workload-identity-pool=auri-releases --format='value(name)'
 ```
 
-到 Chrome 开发者信息中心 **Account** 添加该服务账号邮箱。确认开发者账号已启用两步验证。工作流使用 [Chrome Web Store API v2](https://developer.chrome.com/docs/webstore/using-api) 请求正常审核，通过后按现有分发设置发布。遇到警告、其他版本正在审核或等待手动发布时会停止，请先检查后台。
+到 Chrome 开发者信息中心 **Account** 添加该服务账号邮箱。确认开发者账号已启用两步验证。工作流使用 [Chrome Web Store API v2](https://developer.chrome.com/docs/webstore/using-api) 请求正常审核，通过后按现有分发设置发布。普通提醒会写入发布日志。商店拒绝提交、商品收到政策警告、其他版本正在审核或等待手动发布时，工作流会停止，请检查后台。
 
 ### Edge 首发和后续更新
 

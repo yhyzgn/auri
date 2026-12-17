@@ -71,11 +71,12 @@ export async function submit(store, zip, env, send = fetch, wait = sleep) {
     }
     console.log(`Chrome accepted the ${version} package. Requesting review.`);
     const result = await (await request('Chrome submission', `${google}${path}:publish`,
-      JSON.stringify({ publishType: 'DEFAULT_PUBLISH', blockOnWarnings: true }))).json();
+      JSON.stringify({ publishType: 'DEFAULT_PUBLISH' }))).json();
     if (result.itemId !== item || !['PENDING_REVIEW', 'PUBLISHED', 'PUBLISHED_TO_TESTERS'].includes(result.state)) {
       throw new Error('Chrome did not confirm submission. Check the developer dashboard.');
     }
-    return `Chrome ${version} — ${result.state}`;
+    const warnings = result.warningInfo?.warnings?.map(warning => warning.description).join(' ');
+    return `Chrome ${version} — ${result.state}${warnings ? ` (${warnings})` : ''}`;
   }
 
   if (store !== 'edge') throw new Error('Expected chrome or edge.');
