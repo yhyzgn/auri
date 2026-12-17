@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { validateAccount } from './otp';
 import type { Account } from './types';
 
@@ -10,11 +11,11 @@ function hasFields(value: unknown, fields: string[]): value is Record<string, un
 }
 
 export function validateAccounts(value: unknown): Account[] {
-  if (!Array.isArray(value) || value.length > 1000) throw new Error('密钥列表无效或超过 1000 个密钥。');
+  if (!Array.isArray(value) || value.length > 1000) throw new Error(t('密钥列表无效或超过 1000 个密钥。', 'Invalid key list or more than 1,000 keys.'));
   const ids = new Set<string>();
   const accounts = Array.from(value, (item: unknown) => {
     const account = validateAccount(item);
-    if (ids.has(account.id)) throw new Error('保险库包含重复的密钥标识。');
+    if (ids.has(account.id)) throw new Error(t('保险库包含重复的密钥标识。', 'The backup contains duplicate key IDs.'));
     ids.add(account.id);
     return account;
   });
@@ -32,10 +33,10 @@ export function parseBackup(text: string): Account[] {
   try {
     value = JSON.parse(text) as unknown;
   } catch {
-    throw new Error('备份不是有效的 JSON 文件。');
+    throw new Error(t('备份不是有效的 JSON 文件。', 'The backup is not valid JSON.'));
   }
   if (!hasFields(value, ['format', 'version', 'accounts']) || value.format !== 'auri-backup' || value.version !== 2) {
-    throw new Error('不支持的保险库备份格式。');
+    throw new Error(t('不支持的保险库备份格式。', 'Unsupported backup format.'));
   }
   return validateAccounts(value.accounts);
 }

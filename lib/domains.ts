@@ -1,6 +1,7 @@
+import { t } from './i18n';
 import type { Account } from './types';
 
-const invalidRule = () => new Error('域名规则无效；请填写域名或 *.example.com，不要包含网址、路径或端口。');
+const invalidRule = () => new Error(t('域名规则无效；请填写域名或 *.example.com，不要包含网址、路径或端口。', 'Invalid website rule. Enter a domain or *.example.com without a protocol, path or port.'));
 
 function normalizeHostname(value: string): string {
   if (/[\p{C}\s]/u.test(value.trim()) || /\p{C}/u.test(value)) throw invalidRule();
@@ -20,9 +21,9 @@ function normalizeHostname(value: string): string {
 }
 
 export function normalizeDomains(value: unknown): string[] {
-  if (!Array.isArray(value)) throw new Error('域名规则必须是最多 100 项的列表。');
+  if (!Array.isArray(value)) throw new Error(t('域名规则必须是最多 100 项的列表。', 'Use a list of up to 100 website rules.'));
   const length = value.length;
-  if (!Number.isInteger(length) || length < 0 || length > 100) throw new Error('域名规则必须是最多 100 项的列表。');
+  if (!Number.isInteger(length) || length < 0 || length > 100) throw new Error(t('域名规则必须是最多 100 项的列表。', 'Use a list of up to 100 website rules.'));
   const domains = new Set<string>();
   for (let index = 0; index < length; index += 1) {
     if (!Object.hasOwn(value, index) || typeof value[index] !== 'string' || /\p{C}/u.test(value[index])) throw invalidRule();

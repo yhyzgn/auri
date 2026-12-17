@@ -12,7 +12,7 @@ export type QrSelection = {
 };
 
 // executeScript serializes this function: keep every runtime dependency inside it.
-export async function selectQrRegion(lease: string): Promise<QrSelection | 'superseded' | null> {
+export async function selectQrRegion(lease: string, language: 'zh-CN' | 'en'): Promise<QrSelection | 'superseded' | null> {
   const scope = window as Window & { __auriQrSelectionCancel?: () => void };
   scope.__auriQrSelectionCancel?.();
   if (!document.documentElement || document.hidden || (window.visualViewport?.scale ?? 1) !== 1) return null;
@@ -44,10 +44,10 @@ export async function selectQrRegion(lease: string): Promise<QrSelection | 'supe
     .tools { position:absolute; top:16px; left:50%; transform:translateX(-50%);
       box-sizing:border-box; width:max-content; max-width:calc(100% - 32px);
       padding:12px 16px; background:#fcf9ff; border:1px solid #725495; border-radius:8px;
-      box-shadow:0 2px 12px #0004; cursor:default; }
+      box-shadow:0 2px 12px #0004; pointer-events:none; }
     p { margin:0 0 4px; }
     button { padding:6px 16px; border:1px solid #725495; border-radius:4px;
-      background:#fff; color:#30253e; font:inherit; cursor:pointer; }
+      background:#fff; color:#30253e; font:inherit; cursor:pointer; pointer-events:auto; }
     button:focus-visible { outline:3px solid #8951a8; outline-offset:2px; }
     .cursor,.rectangle { position:absolute; box-sizing:border-box; pointer-events:none;
       border:2px solid #fff; outline:1px solid #000; }
@@ -55,17 +55,19 @@ export async function selectQrRegion(lease: string): Promise<QrSelection | 'supe
     .rectangle { background:#72549514; }
   `;
   const dialog = document.createElement('dialog');
+  const zh = language === 'zh-CN';
+  dialog.lang = language;
   dialog.tabIndex = -1;
-  dialog.setAttribute('aria-label', '框选网页二维码');
+  dialog.setAttribute('aria-label', zh ? '框选网页二维码' : 'Select a QR code on this page');
   dialog.setAttribute('aria-modal', 'true');
   const tools = document.createElement('div');
   tools.className = 'tools';
   const instruction = document.createElement('p');
   instruction.id = 'instruction';
-  instruction.textContent = '拖动框选二维码，松开后识别；Esc 取消';
+  instruction.textContent = zh ? '拖动框选二维码，松开后识别；Esc 取消' : 'Drag to scan a QR code. Esc cancels.';
   const help = document.createElement('p');
   help.id = 'help';
-  help.textContent = '键盘：方向键移动，Shift 加速；Enter 开始或结束框选；Tab 切换取消按钮。';
+  help.textContent = zh ? '键盘：方向键移动，Shift 加速；Enter 开始或结束框选；Tab 切换取消按钮。' : 'Arrow keys move. Shift speeds up. Enter starts or ends selection. Tab focuses Cancel.';
   const status = document.createElement('p');
   status.id = 'status';
   status.setAttribute('role', 'status');
@@ -73,12 +75,12 @@ export async function selectQrRegion(lease: string): Promise<QrSelection | 'supe
   status.setAttribute('aria-atomic', 'true');
   const cancelButton = document.createElement('button');
   cancelButton.type = 'button';
-  cancelButton.textContent = '取消';
+  cancelButton.textContent = zh ? '取消' : 'Cancel';
   tools.append(instruction, help, status, cancelButton);
   const surface = document.createElement('div');
   surface.tabIndex = 0;
   surface.setAttribute('role', 'application');
-  surface.setAttribute('aria-label', '二维码框选区域');
+  surface.setAttribute('aria-label', zh ? '二维码框选区域' : 'QR code selection area');
   surface.setAttribute('aria-describedby', 'instruction help status');
   surface.style.cssText = 'position:absolute;inset:0;outline:none';
   const cursor = document.createElement('div');
@@ -168,12 +170,18 @@ export async function selectQrRegion(lease: string): Promise<QrSelection | 'supe
     if (start) {
       rectangle.style.left = `${Math.min(start.x, x)}px`;
       rectangle.style.top = `${Math.min(start.y, y)}px`;
-      rectangle.style.width = `${Math.abs(x - start.x)}px`;
-      rectangle.style.height = `${Math.abs(y - start.y)}px`;
+      const width = Math.abs(x - start.x);
+      const height = Math.abs(y - start.y);
+      rectangle.style.width = `${width}px`;
+      rectangle.style.height = `${height}px`;
+      status.textContent = zh
+        ? `框选 ${width} × ${height} 像素；Enter 结束。`
+        : `Selection ${width} × ${height} pixels. Press Enter to finish.`;
+    } else {
+      status.textContent = zh
+        ? `光标 ${x}, ${y}；Enter 开始框选。`
+        : `Cursor at ${x}, ${y}. Press Enter to start selecting.`;
     }
-    status.textContent = start
-      ? `框选 ${Math.abs(x - start.x)} × ${Math.abs(y - start.y)} 像素；Enter 结束。`
-      : `光标 ${x}, ${y}；Enter 开始框选。`;
   };
   const move = (nextX: number, nextY: number) => {
     x = Math.max(0, Math.min(viewportWidth, Math.round(nextX)));
@@ -191,7 +199,7 @@ export async function selectQrRegion(lease: string): Promise<QrSelection | 'supe
     pointerId = null;
     if (selection.width < 8 || selection.height < 8) {
       draw();
-      status.textContent = '框选区域太小，请重新框选（至少 8 × 8 像素）。';
+      status.textContent = zh ? '框选区域太小，请重新框选（至少 8 × 8 像素）。' : 'Selection too small. Select an area of at least 8 × 8 pixels.';
       return;
     }
     // Keep the overlay through the pointerup's synthetic click so it cannot hit the page.
@@ -205,7 +213,7 @@ export async function selectQrRegion(lease: string): Promise<QrSelection | 'supe
     const target = shadow.elementFromPoint(event.clientX, event.clientY);
     if (event.type === 'pointerdown') {
       if (event.button !== 0) return;
-      if (target && tools.contains(target)) {
+      if (target && cancelButton.contains(target)) {
         cancelButton.focus({ preventScroll: true });
         return;
       }

@@ -3,23 +3,6 @@ import type { BrowserContext, Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-async function addSyntheticAccount(page: Page, issuer: string, label: string, fixture: string, eightDigits = false) {
-  await page.getByRole('button', { name: '设置', exact: true }).click();
-  await page.getByRole('button', { name: '添加密钥', exact: true }).click();
-  await page.getByLabel('密钥名称', { exact: true }).fill(issuer);
-  await page.getByLabel('备注（可选）', { exact: true }).fill(label);
-  await page.getByLabel('设置密钥（Base32）', { exact: true }).fill(fixture.repeat(16));
-  if (eightDigits) {
-    await page.getByText('验证参数', { exact: true }).click();
-    await page.getByLabel('位数', { exact: true }).selectOption('8');
-    await page.getByLabel('周期（秒）', { exact: true }).fill('60');
-  }
-  await page.getByRole('button', { name: '保存密钥', exact: true }).click();
-  await expect(page.getByText('密钥已保存。', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '返回密钥', exact: true }).click();
-  await expect(page.getByRole('button', { name: `填充 ${issuer} · ${label} 的验证码`, exact: true })).toHaveAccessibleDescription(eightDigits ? /^验证码 \d{8}$/ : /^验证码 \d{6}$/);
-}
-
 async function qrSite(context: BrowserContext) {
   await context.route('https://store.auri.test/**', route => {
     if (new URL(route.request().url()).pathname === '/totp.png') {
@@ -45,42 +28,69 @@ async function selectQr(site: Page) {
   await expect(site.locator('[data-auri-qr-selection]')).toHaveCount(0);
 }
 
-test('generates durable store screenshots from the real extension UI', async ({ extensionContext, extensionUrl }) => {
-  const output = resolve('store-assets', process.env.AURI_BROWSER === 'edge' ? 'edge' : 'google');
-  await mkdir(output, { recursive: true });
+for (const uiLocale of ['zh-CN', 'en-US']) {
+  test.describe(uiLocale, () => {
+    test.use({ uiLocale });
+    const english = uiLocale === 'en-US';
+    const labelFor = (zh: string, en: string) => english ? en : zh;
 
-  const home = await extensionContext.newPage();
-  await home.setViewportSize({ width: 1280, height: 800 });
-  await home.goto(extensionUrl);
-  await addSyntheticAccount(home, '星河邮箱', '个人', 'A');
-  await addSyntheticAccount(home, 'Northwind', '设计团队', 'B', true);
-  await addSyntheticAccount(home, 'Store Demo', 'Public fixture', 'C');
-  await addSyntheticAccount(home, '云端相册', '家庭共享', 'D');
-  await home.screenshot({ path: resolve(output, 'home.png') });
+    async function addSyntheticAccount(page: Page, issuer: string, label: string, fixture: string, eightDigits = false) {
+      await page.getByRole('button', { name: labelFor('设置', 'Settings'), exact: true }).click();
+      await page.getByRole('button', { name: labelFor('添加密钥', 'Add key'), exact: true }).click();
+      await page.getByLabel(labelFor('密钥名称', 'Key name'), { exact: true }).fill(issuer);
+      await page.getByLabel(labelFor('备注（可选）', 'Note (optional)'), { exact: true }).fill(label);
+      await page.getByLabel(labelFor('设置密钥（Base32）', 'Secret key (Base32)'), { exact: true }).fill(fixture.repeat(16));
+      if (eightDigits) {
+        await page.getByText(labelFor('验证参数', 'Code settings'), { exact: true }).click();
+        await page.getByLabel(labelFor('位数', 'Digits'), { exact: true }).selectOption('8');
+        await page.getByLabel(labelFor('周期（秒）', 'Period (s)'), { exact: true }).fill('60');
+      }
+      await page.getByRole('button', { name: labelFor('保存密钥', 'Save key'), exact: true }).click();
+      await expect(page.getByText(labelFor('密钥已保存。', 'Key saved.'), { exact: true })).toBeVisible();
+      await page.getByRole('button', { name: labelFor('返回密钥', 'Back to keys'), exact: true }).click();
+      const name = labelFor(`填充 ${issuer} · ${label} 的验证码`, `Fill code for ${issuer} · ${label}`);
+      const code = new RegExp(`^${labelFor('验证码', 'Code')} [0-9]{${eightDigits ? 8 : 6}}$`);
+      await expect(page.getByRole('button', { name, exact: true })).toHaveAccessibleDescription(code);
+    }
 
-  await home.getByRole('button', { name: '设置', exact: true }).click();
-  await home.getByRole('button', { name: '偏好设置', exact: true }).click();
-  await home.getByLabel('外观主题', { exact: true }).selectOption('dark');
-  await home.getByRole('button', { name: '导入与备份', exact: true }).click();
-  await expect(home.getByRole('heading', { name: '导入密钥', exact: true })).toBeVisible();
-  await expect(home.getByRole('link', { name: '导入密钥', exact: true })).toBeVisible();
-  await expect(home.getByRole('link', { name: '恢复备份', exact: true })).toBeVisible();
-  await expect(home.getByRole('link', { name: '远程备份', exact: true })).toBeVisible();
-  await expect(home.getByRole('button', { name: '导出 TXT', exact: true })).toBeEnabled();
-  await expect(home.getByRole('button', { name: '导出 JSON', exact: true })).toBeEnabled();
-  await home.screenshot({ path: resolve(output, 'settings.png') });
+    test('generates durable store screenshots from the real extension UI', async ({ extensionContext, extensionUrl }) => {
+      const output = resolve('store-assets', process.env.AURI_BROWSER === 'edge' ? 'edge' : 'google', english ? 'en' : '');
+      await mkdir(output, { recursive: true });
 
-  const site = await qrSite(extensionContext);
-  const popup = await openAction(extensionContext, site, extensionUrl);
-  await popup.getByRole('button', { name: '设置', exact: true }).click();
-  await popup.getByRole('button', { name: '添加密钥', exact: true }).click();
-  const opened = extensionContext.waitForEvent('page');
-  await popup.getByRole('button', { name: '从网页框选二维码', exact: true }).click();
-  const scan = await opened;
-  await scan.waitForURL(/\/scan\.html\?tab=\d+$/);
-  await expect(scan.getByRole('heading', { name: '从网页框选二维码', exact: true })).toBeVisible();
-  await selectQr(site);
-  await expect(scan.getByRole('heading', { name: '确认添加密钥', exact: true })).toBeVisible();
-  await scan.setViewportSize({ width: 1280, height: 800 });
-  await scan.screenshot({ path: resolve(output, 'qr.png') });
-});
+      const home = await extensionContext.newPage();
+      await home.setViewportSize({ width: 1280, height: 800 });
+      await home.goto(extensionUrl);
+      await addSyntheticAccount(home, labelFor('星河邮箱', 'Starlight Mail'), labelFor('个人', 'Personal'), 'A');
+      await addSyntheticAccount(home, 'Northwind', labelFor('设计团队', 'Design team'), 'B', true);
+      await addSyntheticAccount(home, 'Store Demo', 'Public fixture', 'C');
+      await addSyntheticAccount(home, labelFor('云端相册', 'Cloud Photos'), labelFor('家庭共享', 'Family'), 'D');
+      await home.screenshot({ path: resolve(output, 'home.png') });
+
+      await home.getByRole('button', { name: labelFor('设置', 'Settings'), exact: true }).click();
+      await home.getByRole('button', { name: labelFor('偏好设置', 'Preferences'), exact: true }).click();
+      await home.getByLabel(labelFor('外观主题', 'Theme'), { exact: true }).selectOption('dark');
+      await home.getByRole('button', { name: labelFor('导入与备份', 'Import & backup'), exact: true }).click();
+      await expect(home.getByRole('heading', { name: labelFor('导入密钥', 'Import keys'), exact: true })).toBeVisible();
+      await expect(home.getByRole('link', { name: labelFor('导入密钥', 'Import keys'), exact: true })).toBeVisible();
+      await expect(home.getByRole('link', { name: labelFor('恢复备份', 'Restore backup'), exact: true })).toBeVisible();
+      await expect(home.getByRole('link', { name: labelFor('远程备份', 'Remote backup'), exact: true })).toBeVisible();
+      await expect(home.getByRole('button', { name: labelFor('导出 TXT', 'Export TXT'), exact: true })).toBeEnabled();
+      await expect(home.getByRole('button', { name: labelFor('导出 JSON', 'Export JSON'), exact: true })).toBeEnabled();
+      await home.screenshot({ path: resolve(output, 'settings.png') });
+
+      const site = await qrSite(extensionContext);
+      const popup = await openAction(extensionContext, site, extensionUrl);
+      await popup.getByRole('button', { name: labelFor('设置', 'Settings'), exact: true }).click();
+      await popup.getByRole('button', { name: labelFor('添加密钥', 'Add key'), exact: true }).click();
+      const opened = extensionContext.waitForEvent('page');
+      await popup.getByRole('button', { name: labelFor('从网页框选二维码', 'Scan QR code on page'), exact: true }).click();
+      const scan = await opened;
+      await scan.waitForURL(/\/scan\.html\?tab=\d+$/);
+      await expect(scan.getByRole('heading', { name: labelFor('从网页框选二维码', 'Scan a QR code on a web page'), exact: true })).toBeVisible();
+      await selectQr(site);
+      await expect(scan.getByRole('heading', { name: labelFor('确认添加密钥', 'Confirm adding key'), exact: true })).toBeVisible();
+      await scan.setViewportSize({ width: 1280, height: 800 });
+      await scan.screenshot({ path: resolve(output, 'qr.png') });
+    });
+  });
+}

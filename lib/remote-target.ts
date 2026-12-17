@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { seal, unseal, type Sealed } from './local-crypto';
 import { BackupError } from './remote-crypto';
 import { openDatabase } from './storage';
@@ -9,7 +10,7 @@ export type RemoteTarget =
 
 const storageKey = 'auri-remote-location';
 const unsafePath = /[\p{C}?#\\]/u;
-const addressError = '请填写完整的 HTTPS 地址，不含登录信息、查询参数或片段。';
+const addressError = t('请填写完整的 HTTPS 地址，不含登录信息、查询参数或片段。', 'Enter a full HTTPS URL without login details, query parameters, or a fragment.');
 
 function fileUrl(input: string) {
   const parts = /^https:\/\/([^/]+)\/(.+)$/i.exec(input);
@@ -44,19 +45,19 @@ export function validateTarget(input: RemoteTarget): RemoteTarget {
   if (provider === 'drive') {
     const clientId = input.clientId.trim();
     if (clientId.length > 256 || !/^\d+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId)) {
-      throw new BackupError('请填写完整的 Google Web 应用客户端 ID。');
+      throw new BackupError(t('请填写完整的 Google Web 应用客户端 ID。', 'Enter the full Google web application client ID.'));
     }
     return { provider, clientId };
   }
   if (provider === 'webdav') return { provider, url: fileUrl(input.url.trim()).href };
-  if (provider !== 'github' && provider !== 'gitlab') throw new BackupError('请选择备份位置。');
+  if (provider !== 'github' && provider !== 'gitlab') throw new BackupError(t('请选择备份位置。', 'Choose a backup location.'));
   const repo = fileUrl(input.repository.trim().replace(/\/$/, '').replace(/\.git$/i, ''));
   const segments = repo.pathname.slice(1).split('/');
   if (segments.length < 2 || (provider === 'github' && segments.length !== 2) ||
       segments.some(part => !/^[a-zA-Z0-9_.-]+$/.test(part) || /^\.git$/i.test(part))) {
-    throw new BackupError('请填写包含所有者或群组和项目名的 HTTPS 仓库地址。');
+    throw new BackupError(t('请填写包含所有者或群组和项目名的 HTTPS 仓库地址。', 'Enter an HTTPS repository URL that includes the owner or group and the project name.'));
   }
-  if (!gitPath(input.branch, true) || !gitPath(input.path)) throw new BackupError('请检查分支名称和仓库内的相对文件路径。');
+  if (!gitPath(input.branch, true) || !gitPath(input.path)) throw new BackupError(t('请检查分支名称和仓库内的相对文件路径。', 'Check the branch name and the relative file path in the repository.'));
   return { provider, repository: repo.href, branch: input.branch, path: input.path };
 }
 
@@ -103,7 +104,7 @@ export async function migrateTarget(): Promise<void> {
 
 export async function rememberedTarget(): Promise<RemoteTarget | null> {
   await migrateTarget();
-  if (localStorage.getItem(storageKey) !== null) throw new BackupError('无法加密旧备份位置。');
+  if (localStorage.getItem(storageKey) !== null) throw new BackupError(t('无法加密旧备份位置。', 'Could not encrypt the previous backup location.'));
   const record = await locationRecord();
   return record ? validateTarget(JSON.parse(await unseal(record, storageKey))) : null;
 }

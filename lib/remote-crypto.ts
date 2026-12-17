@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { parseBackup, serializeBackup } from './vault';
 import type { Account } from './types';
 
@@ -14,7 +15,7 @@ export class BackupError extends Error {}
 
 export function validatePassphrase(passphrase: string) {
   if (passphrase.length > 256 || passphrase.trim().length < 12 || !passphrase.isWellFormed()) {
-    throw new BackupError('请使用 12 至 256 个字符的备份口令。');
+    throw new BackupError(t('请使用 12 至 256 个字符的备份口令。', 'Use a backup passphrase of 12 to 256 characters.'));
   }
 }
 
@@ -43,7 +44,7 @@ async function deriveKey(passphrase: string, salt: Uint8Array<ArrayBuffer>, usag
 
 export async function encryptBackup(accounts: Account[], passphrase: string): Promise<string> {
   validatePassphrase(passphrase);
-  if (!accounts.length) throw new BackupError('还没有可备份的密钥。');
+  if (!accounts.length) throw new BackupError(t('还没有可备份的密钥。', 'There are no keys to back up.'));
   const plaintext = encoder.encode(serializeBackup(accounts));
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -70,6 +71,6 @@ export async function decryptBackup(text: string, passphrase: string): Promise<A
     if (!accounts.length) throw new Error();
     return accounts;
   } catch {
-    throw new BackupError('备份口令不正确，或远端文件不是有效的 Auri 加密备份。未覆盖任何数据。');
+    throw new BackupError(t('备份口令不正确，或远端文件不是有效的 Auri 加密备份。未覆盖任何数据。', 'The passphrase is incorrect or the remote file is not a valid encrypted Auri backup. No data was overwritten.'));
   }
 }

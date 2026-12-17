@@ -1,9 +1,10 @@
+import { t } from './i18n';
 import { BackupError, maxRemoteBytes } from './remote-crypto';
 import { readMetadata, readText, type RemoteFile, type RequestFile } from './remote-http';
 import { targetOrigin, type RemoteTarget } from './remote-target';
 
 const commitMessage = 'Update encrypted Auri backup';
-const invalid = '仓库文件信息无效，请检查分支、文件路径和权限。';
+const invalid = t('仓库文件信息无效，请检查分支、文件路径和权限。', 'Invalid repository file information. Check the branch, file path, and permissions.');
 const maxMetadataBytes = 2 * 1024 * 1024; // Base64 of the envelope, line wrapping and metadata.
 
 function revision(value: unknown) {

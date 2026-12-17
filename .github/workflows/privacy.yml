@@ -2,7 +2,7 @@ name: Privacy policy
 on:
   push:
     branches: [main]
-    paths: [public/privacy.html, .github/workflows/privacy.yml]
+    paths: [public/privacy.html, public/privacy.en.html, .github/workflows/privacy.yml]
   workflow_dispatch:
 
 permissions:
@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - run: install -Dm644 public/privacy.html site/privacy.html
+      - run: install -Dm644 -t site public/privacy.html public/privacy.en.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

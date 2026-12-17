@@ -1,5 +1,5 @@
 const CONSENT_KEY = 'auri-data-use-consent';
-const CONSENT_VERSION = '2026-12-15-local-encryption';
+export const CONSENT_VERSION = '2026-12-17-browser-sync';
 
 export function readDataUseConsent(): boolean {
   try {

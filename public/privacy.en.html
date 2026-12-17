@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Auri Privacy Policy</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+    body { max-width: 760px; margin: 0 auto; padding: 24px; line-height: 1.8; overflow-wrap: anywhere; }
+    h1, h2 { line-height: 1.4; }
+    a { text-underline-offset: 3px; }
+  </style>
+</head>
+<body>
+<main>
+  <a href="privacy.html" hreflang="zh-CN" lang="zh-CN">简体中文</a>
+  <h1>Auri Privacy Policy</h1>
+  <p>Updated <time datetime="2026-12-17">December 17, 2026</time>. This policy applies to the Auri browser authenticator. Optional browser sync is available starting with version 0.5.0.</p>
+  <h2>What Auri processes and why</h2>
+  <ul>
+    <li>Auri uses the keys you enter, scan or import to generate verification codes on your device. It uses names, notes, algorithms, periods, digit counts and website rules to manage entries, match sites and handle backups. Names and notes may contain account names or email addresses.</li>
+    <li>Auri remembers your theme, compact layout, site filtering preferences and the version of the data notice you accepted. Only the three display preferences are included in optional encrypted sync.</li>
+    <li>While Auri is open, it uses the address of the tab you granted access to for site matching and filling. It does not keep a browsing history.</li>
+    <li>When you click a code, Auri checks input attributes, hints, labels and existing values inside the page to find the right field and avoid overwriting content. Only the outcome returns to Auri. The website receives the code you choose to fill and handles it under its own policies.</li>
+    <li>When you finish selecting a QR code, the browser briefly captures the entire visible tab. Auri reads the selected area in memory, then discards the image. It never saves or uploads the screenshot. Cancelling the selection prevents capture. You confirm the decoded details before Auri saves a key.</li>
+  </ul>
+  <h2>Browser permissions</h2>
+  <ul>
+    <li><code>activeTab</code> grants temporary access when you click the toolbar icon for matching, filling and capturing a selection. Access ends when the tab closes or navigates to another origin. Restricted pages cannot be scanned.</li>
+    <li><code>scripting</code> lets Auri fill a code or show the selection overlay on request. The overlay returns coordinates and disappears on completion, cancellation or timeout. Auri does not send the secret key to the website or continuously monitor pages.</li>
+    <li><code>clipboardWrite</code> lets Auri copy the current code when filling fails. Auri does not read your clipboard. Clipboard history, device sync and other apps may have access to copied codes.</li>
+    <li>Optional <code>https://*/*</code> permissions support self-hosted backups. Auri requests access only to the selected API host when you start a backup operation. The grant can persist and covers that host. You can manage it in the browser.</li>
+    <li>Auri requests the optional <code>identity</code> permission together with access to <code>www.googleapis.com</code> only when you use Google Drive. You can decline and still generate codes locally.</li>
+    <li>Versions with browser sync use <code>storage</code> for local sync status and the browser's extension sync area. The <code>alarms</code> permission schedules checks and retries. The background worker saves preferences and handles sync without reading web pages.</li>
+  </ul>
+  <h2>Local storage and security</h2>
+  <p>Starting with 0.4.1, Auri encrypts your key list and remembered backup locations separately with AES-256-GCM. The encrypted data and a browser-generated, non-exportable encryption key are stored in the extension's IndexedDB database. Versions with sync move display preferences from localStorage to IndexedDB.</p>
+  <p>Auri decrypts data automatically without a master password. People or software with access to your unlocked browser profile or a full copy of it may be able to read your keys. Lock your device, protect your disk and keep an independent backup.</p>
+  <p>Version 0.4.0 stored keys and remembered backup locations in plain text. When you open the updated extension and accept the notice, Auri attempts to encrypt those records. Existing records are replaced only after successful migration. Older copies may remain in backups or on disk. Auri keeps a local archive when you explicitly replace a legacy encrypted vault.</p>
+  <p><strong>JSON and TXT exports contain unencrypted keys.</strong> JSON includes website rules and entry IDs. TXT contains standard TOTP addresses. Keep both formats private.</p>
+  <p>On first use and when the notice changes, you must read and accept it before Auri opens the key list, reads the current address, imports, restores, scans or starts browser sync. You can close the page without deleting existing keys. The notice version is stored locally. Clearing the notice requires confirmation again and leaves your keys intact.</p>
+  <h2>Optional browser sync</h2>
+  <p>Enable extension sync in your browser and turn on Browser sync in Auri's preferences on the first device. Use the same browser, signed-in account and extension ID on each device. Chrome and Edge sync separately. A profile with existing keys requires explicit opt-in. After you accept the notice, an empty profile can join automatically if it finds Auri sync data. Keep a connected device online during setup.</p>
+  <p>Each device generates and keeps a private key locally. Google for Chrome or Microsoft for Edge receives public device keys, wrapped encryption keys and compressed, encrypted records including changes and deletions. Each device writes its own changes. Sync covers keys, names, notes, website rules, verification settings and the three display preferences. Backup locations, service credentials, browser permissions and acceptance records stay outside sync. Providers handle account and device information, timestamps and sizes under their own policies.</p>
+  <p>Sync requires no separate passphrase. Auri trusts the browser account and sync provider. Protect your account, review connected devices and use separate profiles on shared computers. Account takeover, switching accounts in a shared profile or tampering by the provider can put your keys at risk.</p>
+  <p>Changes may be delayed while offline or awaiting browser delivery. The browser allows 102,400 bytes in total, 8,192 bytes per item and 512 items. If capacity runs out, Auri pauses sync and reports the error without truncating local data.</p>
+  <p>Changes, deletions and restores can reach other devices. Turning off sync on this device keeps existing local and cloud copies and does not immediately revoke other devices. If you need to revoke access, reset two-step verification at the websites and manage devices and sync data through your browser account. Keep separate backups and website recovery codes.</p>
+  <h2>Optional remote backups</h2>
+  <p>Auri contacts your chosen service over HTTPS only when you request a backup or restore. Auri encrypts your full key list on your device using PBKDF2-SHA256 with 600,000 iterations and AES-256-GCM. It decrypts downloads locally. Your backup passphrase stays on your device during the operation and cannot be recovered if lost. Manual backups are independent of browser sync.</p>
+  <ul>
+    <li>Google Drive authorization uses <code>accounts.google.com</code>, a client ID, a redirect address and a temporary access token. Auri requests only <code>drive.appdata</code> to read and write <code>auri-backup.json</code> in the app folder through <code>www.googleapis.com</code>.</li>
+    <li>WebDAV receives a file path, username and app password. GitHub and GitLab, including self-hosted services, receive the project, branch, path, token and commit details. Choose trusted hosts, private repositories and narrowly scoped tokens.</li>
+  </ul>
+  <p>Providers may see your account, IP address, request time, file size and path. They may keep logs and file or commit history. Their retention policies apply. Auri does not persist login credentials, tokens or backup passphrases. Remembering a location is off by default. If enabled, Auri locally saves the provider and client ID, WebDAV URL or Git repository URL, branch and path after a successful operation. Never put passwords or tokens in addresses.</p>
+  <h2>Network requests and sharing</h2>
+  <p>Auri has no developer-operated data server, advertising or telemetry. The developer does not receive your keys, preferences, browsing addresses or existing form values through Auri. Auri does not sell data or use it for profiling, advertising or purposes unrelated to authentication.</p>
+  <p>For site icons, Auri requests <code>/favicon.ico</code> over HTTPS from a single exact domain after validation and deduplication. This can include private hosts, localhost or IP addresses. If rules are absent, use wildcards or include several domains, an exact name match in Auri's built-in directory can select an official site. This also applies to imported entries. The lookup runs locally without using notes or secrets. It does not change matching rules or send names to a search service. With no match, invalid rules or a failed request, Auri displays initials. An icon does not verify a site's identity.</p>
+  <p>Icon requests omit secrets, codes, names, notes and referring URLs. Sites and HTTPS redirects may see your IP address, request time, browser details and cookies the browser permits. The browser manages caching. These requests grant no page access. Removing domain rules may still allow directory matches. There is no separate icon switch. To avoid requests, decline the notice or close or disable Auri.</p>
+  <p>Websites, clipboard services, browser sync and file services operate outside Auri's control. You and your operating system manage exported files.</p>
+  <h2>Access, retention and deletion</h2>
+  <p>Local keys remain until you delete them, replace them through a restore, clear extension storage or uninstall Auri. Use Settings to edit or delete entries, import, export, restore or change preferences. You can clear remembered locations under Remote backup and revoke site or identity permissions under Permissions.</p>
+  <p>These actions do not erase remote backup files or their history. Manage those with the provider and revoke authorizations, app passwords and tokens separately. Removing a key does not erase earlier exports, imports, legacy archives, clipboard history or profile backups. Manage browser sync copies separately in your browser account. They may survive uninstalling Auri. Make a backup before clearing storage or uninstalling, as local data may be unrecoverable.</p>
+  <h2>Changes and contact</h2>
+  <p>We update this policy when data practices change. New access or uses require any necessary browser permissions and consent. The developer cannot remotely access or delete your data through Auri.</p>
+  <p>For support or confidential security reports, contact <a href="mailto:yhyzgn@gmail.com">yhyzgn@gmail.com</a>. Use “Auri security” as the subject for security reports and include steps using synthetic data only. Your email provider processes messages you send. Never send account details, keys, codes, credentials, backup passphrases or files.</p>
+</main>
+</body>
+</html>

@@ -6,21 +6,31 @@ import { join, resolve } from 'node:path';
 // Native action popups are Chromium `other` targets, not ordinary tabs.
 process.env.PW_CHROMIUM_ATTACH_TO_OTHER = '1';
 type AuriFixtures = { extensionContext: BrowserContext; extensionUrl: string };
-type AuriOptions = { dataConsent: boolean };
+type AuriOptions = { dataConsent: boolean; uiLocale: string };
 export const test = base.extend<AuriFixtures & AuriOptions>({
   dataConsent: [true, { option: true }],
-  extensionContext: async ({}, use) => {
+  uiLocale: ['zh-CN', { option: true }],
+  extensionContext: async ({ uiLocale }, use) => withBrowser(use, uiLocale),
+  extensionUrl: async ({ extensionContext, dataConsent }, use) => {
+    await use(await loadExtension(extensionContext, dataConsent));
+  },
+});
+
+export async function withBrowser(use: (context: BrowserContext) => Promise<void>, locale = 'zh-CN') {
     const profile = await mkdtemp(join(tmpdir(), 'auri-e2e-'));
     const extension = resolve('.output/chrome-mv3');
     const edge = process.env.AURI_BROWSER === 'edge';
     const context = await chromium.launchPersistentContext(profile, {
       executablePath: process.env.AURI_CHROMIUM_PATH,
       channel: 'chromium',
+      locale,
+      env: { ...process.env, LANGUAGE: locale.replace('-', '_'), LANG: `${locale.replace('-', '_')}.UTF-8` },
       headless: true,
       ignoreDefaultArgs: ['--hide-scrollbars', ...(edge ? ['--disable-extensions'] : [])],
       viewport: { width: 420, height: 660 },
       acceptDownloads: true,
       args: [
+        `--lang=${locale}`,
         ...(edge ? ['--enable-unsafe-extension-debugging'] : [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`]),
       ],
     });
@@ -30,8 +40,9 @@ export const test = base.extend<AuriFixtures & AuriOptions>({
       await context.close();
       await rm(profile, { recursive: true, force: true });
     }
-  },
-  extensionUrl: async ({ extensionContext, dataConsent }, use) => {
+}
+
+export async function loadExtension(extensionContext: BrowserContext, dataConsent: boolean) {
     const extension = resolve('.output/chrome-mv3');
     let id: string | null = null;
     if (process.env.AURI_BROWSER === 'edge') {
@@ -54,16 +65,15 @@ export const test = base.extend<AuriFixtures & AuriOptions>({
     try {
       await consentPage.goto(url);
       if (dataConsent) {
-        await consentPage.getByRole('checkbox', { name: '我已了解本地加密的保护范围和明文导出风险，同意继续使用 Auri。', exact: true }).check();
-        await consentPage.getByRole('button', { name: '我已了解并继续', exact: true }).click();
-        await expect(consentPage.getByRole('button', { name: '设置', exact: true })).toBeVisible();
+        await consentPage.getByRole('checkbox', { name: /^(我已了解本地加密|I understand how local encryption)/ }).check();
+        await consentPage.getByRole('button', { name: /^(我已了解并继续|Agree and continue)$/ }).click();
+        await expect(consentPage.getByRole('button', { name: /^(设置|Settings)$/ })).toBeVisible();
       }
     } finally {
       await consentPage.close();
     }
-    await use(url);
-  },
-});
+    return url;
+}
 
 export { expect };
 // Trigger the real toolbar action: opening popup.html as a tab does not grant activeTab.

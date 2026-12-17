@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { normalizeDomains } from './domains';
 import type { Account, AccountInput } from './types';
 
@@ -6,20 +7,20 @@ const accountFields = ['id', 'issuer', 'label', 'secret', 'algorithm', 'digits',
 
 export function normalizeSecret(secret: string): string {
   if (typeof secret !== 'string' || secret.length > 1024) {
-    throw new Error('密钥必须是最多 1024 个字符的 Base32 文本。');
+    throw new Error(t('密钥必须是最多 1024 个字符的 Base32 文本。', 'Enter a Base32 key of up to 1,024 characters.'));
   }
   const normalized = secret.replace(/[ \t\r\n]/g, '');
-  if (!/^[A-Za-z2-7]+={0,6}$/.test(normalized)) throw new Error('密钥不是有效的 Base32 文本。');
+  if (!/^[A-Za-z2-7]+={0,6}$/.test(normalized)) throw new Error(t('密钥不是有效的 Base32 文本。', 'Enter a valid Base32 key.'));
   const unpadded = normalized.replace(/=+$/, '').toUpperCase();
   const remainder = unpadded.length % 8;
   if (![0, 2, 4, 5, 7].includes(remainder) ||
       (normalized.length !== unpadded.length &&
         (normalized.length % 8 !== 0 || normalized.length - unpadded.length !== (8 - remainder) % 8))) {
-    throw new Error('Base32 密钥的长度或填充不正确。');
+    throw new Error(t('Base32 密钥的长度或填充不正确。', 'Invalid Base32 key length or padding.'));
   }
   const unusedBits = (unpadded.length * 5) % 8;
   if ((alphabet.indexOf(unpadded.at(-1)!) & ((1 << unusedBits) - 1)) !== 0) {
-    throw new Error('Base32 密钥包含无效的尾部位。');
+    throw new Error(t('Base32 密钥包含无效的尾部位。', 'The Base32 key has invalid trailing bits.'));
   }
   return unpadded;
 }
@@ -28,7 +29,7 @@ export function validateAccount(account: unknown): Account {
   if (!account || typeof account !== 'object' || Array.isArray(account) ||
       Reflect.ownKeys(account).length !== accountFields.length + (Object.hasOwn(account, 'domains') ? 1 : 0) ||
       !accountFields.every((field) => Object.hasOwn(account, field))) {
-    throw new Error('密钥数据格式不正确。');
+    throw new Error(t('密钥数据格式不正确。', 'Invalid key data.'));
   }
   const value = account as Record<string, unknown>;
   if (typeof value.id !== 'string' ||
@@ -38,7 +39,7 @@ export function validateAccount(account: unknown): Account {
       (value.algorithm !== 'SHA-1' && value.algorithm !== 'SHA-256' && value.algorithm !== 'SHA-512') ||
       (value.digits !== 6 && value.digits !== 8) ||
       typeof value.period !== 'number' || !Number.isInteger(value.period) || value.period < 1 || value.period > 300) {
-    throw new Error('密钥名称、标识或验证码参数不受支持。');
+    throw new Error(t('密钥名称、标识或验证码参数不受支持。', 'Unsupported key name, ID or verification code settings.'));
   }
   return {
     id: value.id, issuer: value.issuer, label: value.label,
@@ -52,14 +53,14 @@ export function createAccount(input: AccountInput): Account {
   if (!input || typeof input !== 'object' || Array.isArray(input) ||
       Reflect.ownKeys(input).length !== accountFields.length - 1 + (Object.hasOwn(input, 'domains') ? 1 : 0) ||
       !accountFields.slice(1).every((field) => Object.hasOwn(input, field))) {
-    throw new Error('新密钥数据格式不正确。');
+    throw new Error(t('新密钥数据格式不正确。', 'Invalid data for the new key.'));
   }
   return validateAccount({ ...input, id: crypto.randomUUID() });
 }
 
 export async function generateTotp(account: Account, timeMs = Date.now()): Promise<string> {
   const valid = validateAccount(account);
-  if (!Number.isSafeInteger(timeMs) || timeMs < 0) throw new Error('生成验证码的时间无效。');
+  if (!Number.isSafeInteger(timeMs) || timeMs < 0) throw new Error(t('生成验证码的时间无效。', 'Invalid time for generating a verification code.'));
   const secret = new Uint8Array(Math.floor(valid.secret.length * 5 / 8));
   let value = 0, bits = 0, index = 0;
   for (const char of valid.secret) {

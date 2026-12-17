@@ -1,10 +1,39 @@
 # Auri 发布、升级与回滚
 
+## 0.5.0 浏览器同步
+
+0.5.0 起支持浏览器同步。升级后需再次确认数据使用说明，原有密钥会保留。
+
+### 功能与披露边界
+
+- 仅在同一浏览器（Chrome 或 Edge）、同一浏览器账号、同一扩展 ID，且浏览器自带的扩展同步已开启时工作。Chrome 与 Edge 不会互相同步，不同扩展 ID 也不共享数据。
+- 第一台设备在「设置」→「偏好」→「浏览器同步」主动开启。已经保存密钥的设备必须明确开启，不会自动上传已有数据。新设备或新浏览器资料看到同一浏览器账号下的 Auri 同步数据后，在接受 Auri 数据处理说明前不读取同步数据；接受后自动加入。首次关联需要至少一台已开启同步的现有设备在线。
+- 同步范围仅包括密钥条目（名称、备注、匹配域名、验证码参数）和主题、紧凑排列、自动筛选偏好；不同步备份位置、权限、凭据或数据处理同意记录。
+- 每台设备在本机生成并保管私钥，设备间只交换公开设备密钥和本机加密的压缩变更文档，云端不含明文密钥或偏好；每台设备只写入自己的文档，不重写其他设备的文档。不增加额外主密码或同步口令。自动信任同一浏览器同步账号及服务提供方（Google 或 Microsoft），不抵御账号被接管、共用电脑未退出账号、账号切换或同步服务主动篡改。
+- 浏览器同步空间上限为 102,400 字节（约 100 KB），单项上限 8,192 字节，最多 512 项；超限时暂停同步并显示错误，不截断数据，也不回滚已有更改。同步依赖浏览器同步服务，可能延迟，离线设备上线后才收到更改。
+- 关闭本地同步后停止后续处理，但本机数据和已上传到云端的副本都会保留，其他设备的数据也不会被删除；不能立即撤销已加入设备。如需撤销，请重置对应网站两步验证并清理浏览器同步数据或设备。同步不是备份，不能替代离线导出、手动远程备份或网站恢复码。
+- 手动远程备份与浏览器同步保持独立：远程备份由用户手动触发并用独立备份口令在本机加密上传，不自动同步，也不使用浏览器同步空间。
+- 浏览器同步启用后，公开设备密钥和加密文档作为浏览器扩展同步数据交由 Chrome 对应的 Google 或 Edge 对应的 Microsoft 处理；需在隐私政策和商店数据使用说明中披露这一传输。`storage`、`alarms` 用于同步。后台程序保存偏好并处理同步，不读取网页内容。
+
+### 发布前核对清单
+
+- [ ] 候选版本已更新版本号与安装包，`package.json`、清单和商店稿件一致；0.4.1 的提交材料未被改写成支持同步。
+- [ ] 新增权限仅为同步所需的 `storage`、`alarms`，后台程序保存偏好并处理同步事件与重试；未改变 `activeTab`、`scripting`、`clipboardWrite` 和可选的 `identity`、`https://*/*` 理由。同步不需要额外网站主机权限。
+- [ ] 默认关闭；第一台设备需主动开启；已保存密钥的设备不会自动加入；新设备在同意前不读取同步数据，同意后自动加入；首次关联有现有设备在线。
+- [ ] 已验证同一浏览器、同一账号、同一扩展 ID、浏览器扩展同步开启四个条件；Chrome 与 Edge 不互通。
+- [ ] 已验证仅同步密钥条目和三项偏好，不包含备份位置、权限、凭据或同意记录；云端只有公开设备密钥和加密文档，无明文密钥或偏好。
+- [ ] 已核对无额外主密码或同步口令、信任边界（账号与服务提供方）、账号切换风险和无立即撤销机制，并在 README、SECURITY、隐私政策和商店稿件中披露。
+- [ ] 已验证 102,400 字节总容量、8,192 字节单项、512 项上限；超限暂停并显示错误，不截断、不回滚；同步延迟和离线设备行为已说明。
+- [ ] 已验证关闭本地同步后本机与云端副本保留、其他设备数据不受影响；同步不被描述为备份；手动远程备份仍独立且需单独口令。
+- [ ] 已更新 `public/privacy.html` 日期与浏览器同步章节、两份商店稿件的同步说明、README、SECURITY 和 CHANGELOG；披露经加密的同步数据传给 Google 或 Microsoft。
+- [ ] 升级、卸载和清除扩展本地数据的说明已核对：云端同步副本可能保留，需在对应浏览器账号的同步设置中另行清理。
+- [ ] 仅使用隔离浏览器资料、隔离测试账号和合成数据验证，不涉及真实密钥、验证码或恢复码。
+
 ## 0.4.1 升级与商店提交
 
 升级前请备份密钥并保留网站恢复码。用同一扩展 ID 和浏览器资料更新，打开 Auri，确认数据处理说明后重新打开核对密钥和已记住的备份位置。迁移失败不要卸载或清空数据。旧版不能直接读取新密文；需要回退时，先在新版导出 JSON，在独立浏览器资料中导入并核对，切勿在原资料中用旧版覆盖恢复。
 
-[按渠道准备商店资料](store-listing.md)。提交前核对安装包版本和公开隐私政策，截图使用对应浏览器和模拟数据。旧版安装包不能使用新版的加密声明。
+[按渠道准备商店资料](store-listing.md)。提交前核对安装包版本和公开隐私政策，截图使用对应浏览器和模拟数据。旧版安装包不能使用新版的加密声明；0.4.1 也不支持浏览器同步，不能使用同步说明或权限声明。
 
 ## 0.4.0 升级注意事项
 
@@ -19,7 +48,7 @@
 
 ## GitHub Release 扩展包
 
-发布正式版 GitHub Release 后，[Release packages](../.github/workflows/release.yml) 自动为该 Release 添加 `auri-vX.Y.Z-chrome.zip` 和 `auri-vX.Y.Z-chrome.crx`。ZIP 是 WXT 构建的 Chrome 扩展，解压后根目录包含 `manifest.json`。CRX 由 Chrome 使用同一份扩展文件签名。GitHub 发布不会提交商店，浏览器或组织策略可能限制安装自行签名的 CRX。
+发布正式版 GitHub Release 后，[Release packages](../.github/workflows/release.yml) 自动为该 Release 添加 `auri-vX.Y.Z-chrome.zip` 和 `auri-vX.Y.Z-chrome.crx`。两家商店使用同一份经过检查的 ZIP。CRX 用于自行分发，浏览器或组织策略可能限制安装。默认只上传 GitHub 附件，可按渠道开启下方的商店送审。
 
 ### 首次配置签名
 
@@ -45,6 +74,68 @@ openssl pkey -in auri.pem -pubout -outform DER | openssl dgst -sha256 -r | cut -
 2. 在 Actions 日志中核对扩展 ID，到对应 Release 确认两个附件。工作流只在独立的签名环境中使用私钥，并在上传前比对 ZIP 和 CRX 内的文件。构建好的 ZIP 和通过检查的 CRX 会分别作为 Actions 产物保留 14 天。
 3. 需要补传时，打开 **Actions → Release packages → Run workflow**，选择默认分支，在 `release_tag` 填写已发布的完整标签。也可以运行 `gh workflow run release.yml --ref main -f release_tag=vX.Y.Z`（替换为实际标签）。工作流从该标签重新构建，只覆盖对应 Release 的上述两个同名附件。若仓库启用了不可变发布，GitHub 会禁止修改已发布版本的附件。
 
+## 自动提交商店更新
+
+只在发布正式版 GitHub Release 时送审。开启任一渠道后，标签对应的提交必须已在 `main` 的历史中。工作流完成 ZIP、CRX 检查和附件上传后，分别向已启用的商店提交同一份 ZIP。一个渠道失败不会阻止另一个渠道。手动 **Run workflow** 只补包，推送标签、草稿和预发布版都不会送审。
+
+### 一次性配置
+
+在 [Settings → Environments](https://github.com/yhyzgn/auri/settings/environments) 为要启用的商店创建下表对应的环境。建议在 **Deployment branches and tags** 只允许 `v*` 标签，并限制谁可以创建或移动这些标签。希望每次上传前人工核对时可设置 **Required reviewers**。在环境中填写下列变量，只有最后一项放入 **Environment secrets**。
+
+| 环境 | 名称 | 从哪里取得 |
+| --- | --- | --- |
+| `chrome-web-store` | `CHROME_EXTENSION_ID` | [Chrome 开发者信息中心](https://chrome.google.com/webstore/devconsole) → Auri → Package，或商店链接末尾 32 个字母。自签包的 `AURI_CRX_EXTENSION_ID` 不能代替它。 |
+| `chrome-web-store` | `CHROME_PUBLISHER_ID` | 发布 Auri 的 Publisher → Settings → Publisher ID。 |
+| `chrome-web-store` | `CHROME_SERVICE_ACCOUNT` | Google Cloud 中专用于发布的服务账号邮箱。 |
+| `chrome-web-store` | `CHROME_WORKLOAD_IDENTITY_PROVIDER` | 下方命令输出的完整提供方名称，以 `projects/项目编号/locations/global/` 开头。 |
+| `edge-addons` | `EDGE_PRODUCT_ID` | [Partner Center](https://partner.microsoft.com/dashboard/microsoftedge/public/login?ref=dd) → Microsoft Edge → Overview → Auri → Extension identity → Product ID，带连字符的 GUID。商店网址中的扩展 ID 不能用在这里。 |
+| `edge-addons` | `EDGE_CLIENT_ID` | Microsoft Edge → Publish API → Client ID。 |
+| `edge-addons` | `EDGE_API_KEY`（Secret） | Publish API → Create API credentials 生成的 API Key，记下过期日。只在 GitHub 环境中保存，或用 `gh secret set EDGE_API_KEY --env edge-addons` 交互输入。 |
+
+### Chrome 的短期授权
+
+Chrome 0.4.1 已上架，沿用原商品。Google 允许 GitHub Actions 临时以[服务账号](https://developer.chrome.com/docs/webstore/service-accounts)的身份提交更新，无需下载私钥或长期保存刷新令牌。每个发布者目前只能关联一个服务账号，已有关联时沿用原账号并跳过创建步骤。
+
+在 Google Cloud Shell 中选择项目，将 `PROJECT_ID` 换成实际项目 ID。以下命令为 `yhyzgn/auri` 创建专用的身份池，仅信任本仓库正式发布工作流使用 `chrome-web-store` 环境的版本标签。仓库或所有者变更后需要重新核对数字 ID。详见 [Google 部署流水线授权指南](https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines)。
+
+```bash
+PROJECT_ID='你的项目ID'
+PROJECT_NUMBER=$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')
+SERVICE_ACCOUNT="auri-publisher@$PROJECT_ID.iam.gserviceaccount.com"
+gcloud services enable chromewebstore.googleapis.com iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com cloudresourcemanager.googleapis.com --project="$PROJECT_ID"
+gcloud iam service-accounts create auri-publisher --project="$PROJECT_ID"
+gcloud iam workload-identity-pools create auri-releases --location=global --project="$PROJECT_ID"
+gcloud iam workload-identity-pools providers create-oidc github \
+  --project="$PROJECT_ID" --location=global --workload-identity-pool=auri-releases \
+  --issuer-uri='https://token.actions.githubusercontent.com' \
+  --attribute-mapping='google.subject=assertion.sub,attribute.repository_id=assertion.repository_id' \
+  --attribute-condition="assertion.repository_owner_id == '20694902' && assertion.repository_id == '1473003798' && assertion.event_name == 'release' && assertion.environment == 'chrome-web-store' && assertion.ref.startsWith('refs/tags/v') && assertion.workflow_ref == 'yhyzgn/auri/.github/workflows/release.yml@' + assertion.ref"
+gcloud iam service-accounts add-iam-policy-binding "$SERVICE_ACCOUNT" --project="$PROJECT_ID" \
+  --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/auri-releases/attribute.repository_id/1473003798"
+echo "$SERVICE_ACCOUNT"
+gcloud iam workload-identity-pools providers describe github --project="$PROJECT_ID" \
+  --location=global --workload-identity-pool=auri-releases --format='value(name)'
+```
+
+到 Chrome 开发者信息中心 **Account** 添加该服务账号邮箱。确认开发者账号已启用两步验证。工作流使用 [Chrome Web Store API v2](https://developer.chrome.com/docs/webstore/using-api) 请求正常审核，通过后按现有分发设置发布。遇到警告、其他版本正在审核或等待手动发布时会停止，请先检查后台。
+
+### Edge 首发和后续更新
+
+若 Auri 还没在 Edge 上架，先在 [Partner Center 手动首发](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension)。通过后再启用 [Publish API v1.1](https://learn.microsoft.com/en-us/microsoft-edge/extensions/update/api/using-addons-api)，选择使用 API Key 的界面。API 只能更新已发布商品。工作流会等上传完成再提交，并检查是否成功创建审核申请。
+
+### 开启、停用和重试
+
+核对[分渠道英文稿和商店资料](store-listing.md)。商品介绍、图片、隐私披露和新增权限理由需要在商店后台维护。Edge 的审核员备注不会显示在商品页。发布同步版前先更新公开隐私政策和两家商店的声明，确认 `storage`、`alarms` 的用途。若商店要求先上传新包才能填写，可先保持对应开关关闭，手动提交这版更新，再启用后续自动送审。
+
+最后在 [Settings → Secrets and variables → Actions → Variables](https://github.com/yhyzgn/auri/settings/variables/actions) 新建**仓库变量**。任选需要的渠道执行，开关必须放在仓库级，不能放在环境中。
+
+```sh
+gh variable set CHROME_PUBLISH_ENABLED --body true --repo yhyzgn/auri
+gh variable set EDGE_PUBLISH_ENABLED --body true --repo yhyzgn/auri
+```
+
+设为 `false` 或删除对应变量可停用后续送审。新版本号必须高于已上架的版本，不要重发 0.4.1。提交期间不要同时编辑商店草稿。Actions 成功表示商店接受申请，审核结果请在各自后台查看。遇到超时或失败，先确认后台是否已有申请，若已受理请等待审核。确认未提交且原构建产物仍可用时，在原工作流中只重跑失败的渠道。不要为重试移动标签或重新发布已上线版本。
 ## 0.3.5 历史发布说明
 
 状态：**0.3.5 源码版本，未上架**。源码使用 `main` 和 `v0.3.5` tag 记录；这不代表商店已审核、隐私政策已公开或任何安全认证已完成。具体已运行检查见 [浏览器验证记录](browser-verification.md)。

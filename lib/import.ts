@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { createAccount } from './otp';
 import type { Account, Algorithm } from './types';
 import { parseBackup, validateAccounts } from './vault';
@@ -39,39 +40,39 @@ function parseUri(line: string): Account {
 }
 
 export function parseImportFile(text: string): Account[] {
-  if (typeof text !== 'string' || text.length > maxBytes) throw new Error('导入文件不能超过 1 MiB。');
+  if (typeof text !== 'string' || text.length > maxBytes) throw new Error(t('导入文件不能超过 1 MiB。', 'The import file cannot exceed 1 MiB.'));
   if (!/^\s*\{/.test(text)) return parseOtpText(text);
   if (!text.startsWith('\uFEFF')) return parseBackup(text);
-  if (encoder.encode(text).length > maxBytes) throw new Error('导入文件不能超过 1 MiB。');
+  if (encoder.encode(text).length > maxBytes) throw new Error(t('导入文件不能超过 1 MiB。', 'The import file cannot exceed 1 MiB.'));
   return parseBackup(text.slice(1));
 }
 
 export function parseOtpText(text: string): Account[] {
-  if (text.length > maxBytes || encoder.encode(text).length > maxBytes) throw new Error('密钥文本文件不能超过 1 MiB。');
+  if (text.length > maxBytes || encoder.encode(text).length > maxBytes) throw new Error(t('密钥文本文件不能超过 1 MiB。', 'The text file cannot exceed 1 MiB.'));
   const accounts: Account[] = [];
   const lines = text.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/);
   for (const [index, raw] of lines.entries()) {
     const line = raw.trim();
     if (!line) continue;
-    if (accounts.length >= 1000) throw new Error('密钥文本文件不能超过 1000 个密钥；未导入任何密钥。');
+    if (accounts.length >= 1000) throw new Error(t('密钥文本文件不能超过 1000 个密钥；未导入任何密钥。', 'The text file exceeds the limit of 1,000 keys. No keys were imported.'));
     try { accounts.push(parseUri(line)); }
-    catch { throw new Error(`第 ${index + 1} 行不是受支持的 TOTP 密钥地址；未导入任何密钥。`); }
+    catch { throw new Error(t(`第 ${index + 1} 行不是受支持的 TOTP 密钥地址；未导入任何密钥。`, `Line ${index + 1} is not a supported TOTP URI. No keys were imported.`)); }
   }
-  if (!accounts.length) throw new Error('密钥文本文件中没有 TOTP 地址。');
+  if (!accounts.length) throw new Error(t('密钥文本文件中没有 TOTP 地址。', 'The text file contains no TOTP URIs.'));
   return accounts;
 }
 
 function encodeName(name: string, index: number): string {
   // The Key URI format treats even a percent-encoded colon as the issuer separator.
   if (name.includes(':') || /[\uD800-\uDFFF]/u.test(name)) {
-    throw new Error(`第 ${index + 1} 个密钥的名称或备注含有冒号或无效字符，无法导出 TXT。请改用 JSON 备份。`);
+    throw new Error(t(`第 ${index + 1} 个密钥的名称或备注含有冒号或无效字符，无法导出 TXT。请改用 JSON 备份。`, `The name or note for key ${index + 1} contains a colon or an invalid character. Export as JSON instead.`));
   }
   return encodeURIComponent(name);
 }
 
 export function serializeOtpText(accounts: Account[]): string {
   const valid = validateAccounts(accounts);
-  if (!valid.length) throw new Error('没有可导出的 TOTP 密钥。');
+  if (!valid.length) throw new Error(t('没有可导出的 TOTP 密钥。', 'There are no TOTP keys to export.'));
   const lines: string[] = [];
   let bytes = 0;
   for (const [index, account] of valid.entries()) {
@@ -82,7 +83,7 @@ export function serializeOtpText(accounts: Account[]): string {
       `&algorithm=${algorithm}&digits=${account.digits}&period=${account.period}`;
     // Percent-encoded URIs are ASCII. Count the LF separating successive entries too.
     bytes += line.length + (index ? 1 : 0);
-    if (bytes > maxBytes) throw new Error('导出的密钥文本文件不能超过 1 MiB。请改用 JSON 备份。');
+    if (bytes > maxBytes) throw new Error(t('导出的密钥文本文件不能超过 1 MiB。请改用 JSON 备份。', 'The TXT export exceeds 1 MiB. Export as JSON instead.'));
     lines.push(line);
   }
   return lines.join('\n');
@@ -97,7 +98,7 @@ export function mergeImportedAccounts(existing: Account[], imported: Account[]):
   for (const account of imported) {
     const key = identity(account);
     if (seen.has(key)) { skipped += 1; continue; }
-    if (accounts.length >= 1000) throw new Error('保险库不能超过 1000 个密钥；未导入任何密钥。');
+    if (accounts.length >= 1000) throw new Error(t('保险库不能超过 1000 个密钥；未导入任何密钥。', 'Auri can store up to 1,000 keys. No keys were imported.'));
     seen.add(key);
     let id = account.id;
     while (ids.has(id)) id = crypto.randomUUID();

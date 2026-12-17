@@ -3,11 +3,12 @@ import { defineConfig } from 'wxt';
 export default defineConfig({
   modules: ['@wxt-dev/module-react'],
   manifest: {
-    name: 'Auri',
-    description: '在浏览器中离线生成两步验证码，按网站筛选并一键填充。支持网页扫码、本机加密存储和手动加密备份。',
-    version: '0.4.1',
+    default_locale: 'en',
+    name: '__MSG_extensionName__',
+    description: '__MSG_extensionDescription__',
+    version: '0.5.0',
     minimum_chrome_version: '124',
-    permissions: ['clipboardWrite', 'activeTab', 'scripting'],
+    permissions: ['clipboardWrite', 'activeTab', 'scripting', 'storage', 'alarms'],
     optional_permissions: ['identity'],
     optional_host_permissions: ['https://*/*'],
     icons: { 16: '/icon/16.png', 32: '/icon/32.png', 48: '/icon/48.png', 128: '/icon/128.png' },

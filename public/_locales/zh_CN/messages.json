@@ -1,0 +1,5 @@
+{
+  "extensionName": { "message": "Auri" },
+  "extensionDescription": { "message": "离线生成两步验证码，按网站筛选并一键填充。支持网页扫码、本机加密存储、手动加密备份和可选的跨设备同步。" },
+  "language": { "message": "zh-CN" }
+}

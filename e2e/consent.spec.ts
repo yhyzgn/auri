@@ -116,7 +116,8 @@ test.describe('data-use consent gate', () => {
     await page.goto(`${extensionUrl}?remote=1`);
     await expect(page.getByRole('checkbox', { name: CONSENT_CHECKBOX, exact: true })).toBeVisible();
     await expect(page.getByText('可选远程备份', { exact: true })).toBeVisible();
-    await expect(page.getByText(/无自动同步，不保存服务凭据或备份口令/)).toBeVisible();
+    await expect(page.getByText(/不保存服务凭据或备份口令/)).toBeVisible();
+    await expect(page.getByText(/同账号新设备确认本说明后会自动加入/)).toBeVisible();
     await expect(page.getByRole('heading', { name: '远程备份', exact: true })).toHaveCount(0);
     expect(await events(page)).toEqual([]);
     expect(network).toEqual([]);
