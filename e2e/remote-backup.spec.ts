@@ -182,13 +182,9 @@ test('WebDAV manual encrypted backup remembers only the location, rejects wrong 
   expect(service.calls.map(call => call.method)).toEqual(['GET', 'PUT', 'GET', 'GET']);
   await phraseField(page).fill(phrase);
   await confirmField(page).clear();
-  const dismissed = page.waitForEvent('dialog').then(async dialog => {
-    const message = dialog.message();
-    await dialog.dismiss();
-    return message;
-  });
   await restoreButton(page).click();
-  expect(await dismissed).toContain('替换全部 2 个本地密钥');
+  await expect(page.getByRole('dialog')).toContainText('替换全部 2 个本地密钥');
+  await page.getByRole('dialog').getByRole('button', { name: '取消', exact: true }).click();
   await expect(page.getByText('已取消恢复，本地密钥未更改。')).toBeVisible();
   await page.getByRole('button', { name: '清除已记住的位置' }).click();
   await expect(locationField(page)).toHaveValue('');
@@ -199,8 +195,8 @@ test('WebDAV manual encrypted backup remembers only the location, rejects wrong 
   await expect(locationField(page)).toHaveValue('');
   await locationField(page).fill(davUrl);
   await fillDav(page);
-  page.once('dialog', dialog => dialog.accept());
   await restoreButton(page).click();
+  await page.getByRole('dialog').getByRole('button', { name: '确认', exact: true }).click();
   await expect(page.getByRole('listitem')).toHaveCount(1);
   await expect(page.getByRole('button', { name: '填充 Synthetic · first 的验证码', exact: true })).toBeVisible();
   await page.reload();
@@ -237,8 +233,8 @@ for (const provider of ['Google Drive', 'Git 仓库']) {
     expect(await page.evaluate(() => localStorage.getItem('auri-remote-location'))).toBeNull();
     if (!drive) await page.getByLabel('仓库访问令牌').fill(credential);
     await phraseField(page).fill(phrase);
-    page.once('dialog', dialog => dialog.accept());
     await restoreButton(page).click();
+    await page.getByRole('dialog').getByRole('button', { name: '确认', exact: true }).click();
     await expect(page.getByText('备份已恢复并保存。', { exact: true })).toBeVisible();
     await expect(page.getByRole('listitem')).toHaveCount(1);
   });

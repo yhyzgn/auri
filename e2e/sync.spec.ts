@@ -96,8 +96,8 @@ test('an approved fresh profile joins, receives settings and merges offline addi
     await deliver(b, await published(a, merged));
     await expect(entry(b, 'Renamed')).toBeVisible();
     const changed = await records(a);
-    a.once('dialog', dialog => dialog.accept());
     await a.getByRole('button', { name: '删除此密钥' }).click();
+    await a.getByRole('dialog').getByRole('button', { name: '确认', exact: true }).click();
     await deliver(b, await published(a, changed));
     await expect(entry(b, 'Renamed')).toHaveCount(0);
     await preferences(b);

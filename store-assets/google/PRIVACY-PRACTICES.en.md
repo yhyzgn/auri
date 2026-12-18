@@ -1,4 +1,4 @@
-# Auri 0.5.1 · Chrome Web Store · Privacy practices
+# Auri 0.5.2 · Chrome Web Store · Privacy practices
 
 [打开 Auri 编辑页](https://chrome.google.com/webstore/devconsole/df645e93-4542-40cc-b100-394169d02f85/nhhjmpknnnhjobdflpeleniacedkmgea/edit) → 隐私权规范。按页面顺序复制以下英文。保存草稿前，请确认已填入本版新增的 storage 和 alarms 两项。
 

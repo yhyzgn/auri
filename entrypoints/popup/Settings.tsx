@@ -3,6 +3,7 @@ import { browser, type Browser } from 'wxt/browser';
 import { language, readLanguagePreference, writeLanguagePreference, t, type LanguagePreference } from '../../lib/i18n';
 import type { Preferences } from '../../lib/preferences';
 import type { SyncStatus } from '../../lib/sync-client';
+import { ConfirmationDialog } from './ConfirmationDialog';
 import './settings.css';
 
 const sections = [
@@ -51,15 +52,7 @@ export function Settings({ preferences, sync, syncPending, syncUnavailable, onSy
   const heading = useRef<HTMLHeadingElement>(null);
   const [languageError, setLanguageError] = useState('');
   const [syncConsent, setSyncConsent] = useState(false);
-  const syncDialog = useRef<HTMLDialogElement>(null);
-  const syncCancel = useRef<HTMLButtonElement>(null);
   useEffect(() => { heading.current?.focus(); }, [section]);
-  useEffect(() => {
-    if (syncConsent) {
-      syncDialog.current?.showModal();
-      syncCancel.current?.focus();
-    } else syncDialog.current?.close();
-  }, [syncConsent]);
 
   function changeLanguage(value: LanguagePreference) {
     try {
@@ -133,20 +126,14 @@ export function Settings({ preferences, sync, syncPending, syncUnavailable, onSy
         {section === '权限管理' && <Permissions />}
         {section === '关于' && <About />}
       </div>
-      <dialog ref={syncDialog} className="sync-confirmation" aria-labelledby="sync-confirmation-heading" aria-describedby="sync-confirmation-copy"
-        onClose={() => setSyncConsent(false)}>
-        <header><h2 id="sync-confirmation-heading">{t('开启浏览器同步？', 'Enable browser sync?')}</h2></header>
-        <div id="sync-confirmation-copy" className="sync-confirmation-copy" tabIndex={0}>
+      <ConfirmationDialog open={syncConsent} title={t('开启浏览器同步？', 'Enable browser sync?')}
+        onCancel={() => setSyncConsent(false)} onConfirm={() => { setSyncConsent(false); onSyncChange(true); }}
+        confirmLabel={t('开启同步', 'Enable sync')} disabled={syncPending || busy}>
           <p>{t('密钥、网站规则和偏好会在本机加密后，交给 Google 或 Microsoft 的浏览器同步服务。', 'Auri encrypts keys, site rules and preferences locally before handing them to Google or Microsoft’s browser sync service.')}</p>
           <p>{t('同一浏览器账号下的新设备在确认数据使用说明后可自动加入，查看和修改密钥。', 'New devices signed in to the same browser account can automatically join, view and edit keys after accepting the data use notice.')}</p>
           <p><strong>{t('删除和恢复操作也会同步到其他设备。', 'Deletions and restores also sync to your other devices.')}</strong></p>
           <p>{t('请只在自己的浏览器资料中开启，并另存备份。关闭本机同步不会删除本机、云端或其他设备上的副本。', 'Only enable sync in your own browser profile and keep a separate backup. Turning off sync on this device leaves local, cloud and other device copies intact.')}</p>
-        </div>
-        <footer>
-          <button ref={syncCancel} type="button" className="secondary" onClick={() => setSyncConsent(false)}>{t('取消', 'Cancel')}</button>
-          <button type="button" className="primary" disabled={syncPending || busy} onClick={() => { setSyncConsent(false); onSyncChange(true); }}>{t('开启同步', 'Enable sync')}</button>
-        </footer>
-      </dialog>
+      </ConfirmationDialog>
     </section>
   );
 }

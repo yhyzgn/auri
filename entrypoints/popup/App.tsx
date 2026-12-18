@@ -12,6 +12,7 @@ import { matchesAccountDomain, parseDomainRules } from '../../lib/domains';
 import { fillOtpInput } from '../../lib/fill';
 import { DEFAULT_PREFERENCES, readPreferences, type Preferences } from '../../lib/preferences';
 import { Settings } from './Settings';
+import { ConfirmationDialog } from './ConfirmationDialog';
 import { AccountCard } from './AccountCard';
 import { RemoteBackup } from './RemoteBackup';
 import { AddAccountForm, EditAccountForm, ImportForm, RestoreForm } from './VaultForms';
@@ -105,6 +106,9 @@ export default function App() {
   const [selectedId, setSelectedId] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [confirmation, setConfirmation] = useState<{ title: string; message: string } | null>(null);
+  const confirmationResult = useRef<((accepted: boolean) => void) | null>(null);
+  const actionTrigger = useRef<Element | null>(null);
   const settingsButton = useRef<HTMLButtonElement>(null);
   const feedback = useRef<HTMLDivElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -114,6 +118,20 @@ export default function App() {
   const selectedName = selected ? keyName(selected) : '';
   const usable = phase === 'ready' && !legacy;
 
+  function confirm(title: string, message: string) {
+    return new Promise<boolean>(resolve => {
+      confirmationResult.current = resolve;
+      setConfirmation({ title, message });
+    });
+  }
+
+  function finishConfirmation(accepted: boolean) {
+    const resolve = confirmationResult.current;
+    confirmationResult.current = null;
+    setConfirmation(null);
+    resolve?.(accepted);
+  }
+
   function valid(ticket: number) {
     return alive.current && epoch.current === ticket;
   }
@@ -121,6 +139,7 @@ export default function App() {
   async function perform<T>(action: (ticket: number) => Promise<T>) {
     if (busyRef.current || !valid(epoch.current)) return;
     const ticket = epoch.current;
+    actionTrigger.current = document.activeElement;
     busyRef.current = true;
     setBusy(true);
     setError('');
@@ -178,6 +197,8 @@ export default function App() {
     return () => {
       browser.storage.onChanged.removeListener(update);
       alive.current = false;
+      confirmationResult.current?.(false);
+      confirmationResult.current = null;
       epoch.current += 1;
       storedRef.current = null;
     };
@@ -329,8 +350,8 @@ export default function App() {
   function removeAccount(account: Account) {
     if (!usable || busyRef.current) return;
     const name = keyName(account);
-    if (!window.confirm(t(`删除「${name}」？\n此操作会移除本地验证密钥，无法撤销。开启同步时也会从其他设备删除。请先确认你仍能登录此服务。`, `Delete “${name}”?\nThis permanently removes the local key. If sync is on, it also removes the key from your other devices. Check that you can still sign in to this service first.`))) return;
     void perform(async ticket => {
+      if (!await confirm(t('删除密钥？', 'Delete key?'), t(`删除「${name}」？\n此操作会移除本地验证密钥，无法撤销。开启同步时也会从其他设备删除。请先确认你仍能登录此服务。`, `Delete “${name}”?\nThis permanently removes the local key. If sync is on, it also removes the key from your other devices. Check that you can still sign in to this service first.`)) || !valid(ticket)) return;
       if (!await persist(accounts.filter(item => item.id !== account.id), ticket)) return;
       setSelectedId('');
       setNotice(t('密钥已删除并保存。', 'Key deleted.'));
@@ -379,11 +400,12 @@ export default function App() {
 
   function exportBackup(format: 'json' | 'txt') {
     if (!usable) return;
-    void perform(async () => {
-      if (!window.confirm(t(`确定导出 ${format.toUpperCase()}？文件含明文密钥，任何拿到文件的人都能生成验证码。请妥善保管，不要分享。`, `Export ${format.toUpperCase()}? Anyone with this file can use its plaintext keys to generate codes. Keep it safe and do not share it.`))) {
-        setNotice(t('已取消导出。', 'Export canceled.'));
+    void perform(async ticket => {
+      if (!await confirm(t('导出密钥？', 'Export keys?'), t(`确定导出 ${format.toUpperCase()}？文件含明文密钥，任何拿到文件的人都能生成验证码。请妥善保管，不要分享。`, `Export ${format.toUpperCase()}? Anyone with this file can use its plaintext keys to generate codes. Keep it safe and do not share it.`))) {
+        if (valid(ticket)) setNotice(t('已取消导出。', 'Export canceled.'));
         return;
       }
+      if (!valid(ticket)) return;
       const json = format === 'json';
       downloadFile(json ? serializeBackup(accounts) : serializeOtpText(accounts), json ? 'auri-backup' : 'auri-authenticator', format);
       setNotice(t(`已请求下载 ${format.toUpperCase()}，请在下载记录中确认。文件含明文密钥，请妥善保管。`, `${format.toUpperCase()} download requested. Check your downloads. The file contains plaintext keys. Keep it safe.`));
@@ -419,7 +441,8 @@ export default function App() {
       const imported = parseImportFile(text);
       if (!imported.length) throw new Error(t('文件中没有可导入的密钥。', 'No keys to import in this file.'));
       const result = mergeImportedAccounts(accounts, imported);
-      if (legacy && !window.confirm(t(`已验证 ${result.accounts.length} 个密钥。\n\n确定以这些密钥替换旧版加密保险库？这不会解密或合并旧密钥。原加密记录会在同一保存事务中先归档保留；建议先下载原加密备份。新密钥将在本地加密保存。`, `Verified ${keyCount(result.accounts.length)}.\n\nReplace the legacy encrypted vault with these keys? Auri will archive the original encrypted record locally before saving, without decrypting or merging the old keys. Download the original encrypted backup first. Auri will encrypt and save the new keys locally.`))) return;
+      if (legacy && !await confirm(t('替换旧版密钥？', 'Replace legacy keys?'), t(`已验证 ${result.accounts.length} 个密钥。\n\n确定以这些密钥替换旧版加密保险库？这不会解密或合并旧密钥。原加密记录会在同一保存事务中先归档保留；建议先下载原加密备份。新密钥将在本地加密保存。`, `Verified ${keyCount(result.accounts.length)}.\n\nReplace the legacy encrypted vault with these keys? Auri will archive the original encrypted record locally before saving, without decrypting or merging the old keys. Download the original encrypted backup first. Auri will encrypt and save the new keys locally.`))) return;
+      if (!valid(ticket)) return;
       if (!await persist(result.accounts, ticket)) return;
       finishTransfer(t(`导入完成：新增 ${result.added} 个密钥，跳过 ${result.skipped} 个重复密钥。`, `Import complete. Added ${keyCount(result.added)} and skipped ${result.skipped} ${result.skipped === 1 ? 'duplicate' : 'duplicates'}.`));
     });
@@ -433,11 +456,11 @@ export default function App() {
       : legacy
       ? t('确定替换旧版加密保险库？这不会解密或合并旧密钥。原加密记录会在同一保存事务中先归档保留；建议先下载原加密备份。', 'Replace the legacy encrypted vault? Auri will archive the original encrypted record locally before saving, without decrypting or merging the old keys. Download the original encrypted backup first.')
       : t(`确定替换全部 ${accounts.length} 个本地密钥？现有密钥将被覆盖，无法撤销。建议先取消并导出当前备份。`, `Replace ${accounts.length === 1 ? 'the local key' : `all ${accounts.length} local keys`}? This overwrites your keys and cannot be undone. Consider canceling to export a backup first.`);
-    if (!window.confirm(t(`备份已验证，包含 ${restored.length} 个密钥。\n\n${warning}\n\n恢复后的密钥将在本地加密保存。开启浏览器同步时，更改也会同步到其他设备。`, `Backup verified: ${keyCount(restored.length)}.\n\n${warning}\n\nAuri will encrypt and save the restored keys locally. If browser sync is on, these changes will sync to your other devices.`))) {
-      setNotice(t('已取消恢复，本地密钥未更改。', 'Restore canceled. Local keys unchanged.'));
+    if (!await confirm(t('恢复备份？', 'Restore backup?'), t(`备份已验证，包含 ${restored.length} 个密钥。\n\n${warning}\n\n恢复后的密钥将在本地加密保存。开启浏览器同步时，更改也会同步到其他设备。`, `Backup verified: ${keyCount(restored.length)}.\n\n${warning}\n\nAuri will encrypt and save the restored keys locally. If browser sync is on, these changes will sync to your other devices.`))) {
+      if (valid(ticket)) setNotice(t('已取消恢复，本地密钥未更改。', 'Restore canceled. Local keys unchanged.'));
       return;
     }
-    if (!await persist(restored, ticket, recovering)) return false;
+    if (!valid(ticket) || !await persist(restored, ticket, recovering)) return false;
     finishTransfer(t('备份已恢复并保存。', 'Backup restored and saved.'));
     return true;
   }
@@ -541,6 +564,10 @@ export default function App() {
         </>}
       </main>
       {view === 'accounts' && <footer className="security-footer">{t('离线生成验证码 · 无需主密码', 'Offline codes · No master passphrase')}</footer>}
+      <ConfirmationDialog open={!!confirmation} title={confirmation?.title ?? ''} returnFocus={actionTrigger.current}
+        onCancel={() => finishConfirmation(false)} onConfirm={() => finishConfirmation(true)}>
+        <p>{confirmation?.message}</p>
+      </ConfirmationDialog>
     </div>
   );
 }

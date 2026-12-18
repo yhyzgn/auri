@@ -1,0 +1,8 @@
+.confirmation-dialog { width: calc(100% - 24px); max-width: 360px; max-height: calc(100dvh - 24px); margin: auto; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--base); color: var(--text); overflow: hidden; overflow-wrap: anywhere; }
+.confirmation-dialog[open] { display: flex; flex-direction: column; }
+.confirmation-dialog::backdrop { background: rgb(0 0 0 / .4); }
+.confirmation-dialog header { padding: 18px 18px 12px; flex: none; }
+.confirmation-copy { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 18px; font-size: 13px; white-space: pre-wrap; }
+.confirmation-copy p + p { margin-top: 12px; }
+.confirmation-copy:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
+.confirmation-dialog footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; flex: none; padding: 14px 18px; }

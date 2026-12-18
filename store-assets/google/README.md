@@ -1,4 +1,4 @@
-# Auri 0.5.1 · Chrome Web Store 提交稿
+# Auri 0.5.2 · Chrome Web Store 提交稿
 
 在[开发者信息中心](https://chrome.google.com/webstore/devconsole)上传本版扩展 ZIP，确认根目录有 manifest.json。商品图片单独上传。下列字段为简体中文提交建议。
 

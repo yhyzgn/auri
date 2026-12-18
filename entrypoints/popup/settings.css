@@ -1,14 +1,5 @@
 .settings { min-width: 0; padding-bottom: 20px; }
 
-.sync-confirmation { width: calc(100% - 24px); max-width: 360px; max-height: calc(100dvh - 24px); margin: auto; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--base); color: var(--text); overflow: hidden; overflow-wrap: anywhere; }
-.sync-confirmation[open] { display: flex; flex-direction: column; }
-.sync-confirmation::backdrop { background: rgb(0 0 0 / .4); }
-.sync-confirmation header { padding: 18px 18px 12px; flex: none; }
-.sync-confirmation-copy { min-height: 0; overflow-y: auto; padding: 2px 18px; font-size: 13px; }
-.sync-confirmation-copy p + p { margin-top: 12px; }
-.sync-confirmation-copy:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
-.sync-confirmation footer { display: flex; justify-content: flex-end; gap: 10px; flex: none; padding: 14px 18px; }
-
 @media (width < 600px) and (height <= 600px) {
   /* Request the full popup height even when opening from a short home screen.
      Chromium can grant less space, so only the visible panel should scroll. */

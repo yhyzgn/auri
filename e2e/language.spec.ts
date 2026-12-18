@@ -129,7 +129,7 @@ for (const [uiLocale, language] of [['zh-CN', 'zh-CN'], ['en-US', 'en'], ['fr-FR
       const smallDialog = compact.getByRole('dialog');
       await expect(smallDialog).toBeInViewport({ ratio: 1 });
       for (const button of await smallDialog.getByRole('button').all()) await expect(button).toBeInViewport({ ratio: 1 });
-      const copy = smallDialog.locator('.sync-confirmation-copy');
+      const copy = smallDialog.locator('.confirmation-copy');
       expect(await copy.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true);
       await copy.focus();
       await compact.keyboard.press('End');

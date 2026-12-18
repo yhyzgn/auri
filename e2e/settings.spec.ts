@@ -608,11 +608,11 @@ test('uses one management entry and keeps local keys without a required account 
   await expect(deleteButton).toHaveAccessibleDescription(/仅从 Auri 移除「Synthetic」/);
   await page.getByRole('heading', { name: '密钥管理', exact: true }).focus();
   await page.screenshot({ path: testInfo.outputPath('auri-key-management.png'), fullPage: true });
-  page.once('dialog', dialog => dialog.dismiss());
   await deleteButton.click();
+  await page.getByRole('dialog').getByRole('button', { name: '取消', exact: true }).click();
   await expect(page.getByLabel('选择密钥', { exact: true }).locator('option')).toHaveCount(2);
-  page.once('dialog', dialog => dialog.accept());
   await deleteButton.click();
+  await page.getByRole('dialog').getByRole('button', { name: '确认', exact: true }).click();
   await expect(page.getByText('密钥已删除并保存。', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '返回密钥', exact: true }).click();
   await expect(page.getByRole('listitem')).toHaveCount(1);

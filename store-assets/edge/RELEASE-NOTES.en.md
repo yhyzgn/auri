@@ -1,5 +1,13 @@
 # Auri for Microsoft Edge
 
+## What's new in 0.5.2
+
+Confirmation dialogs for deleting keys, exporting JSON or TXT, restoring local or remote backups, and replacing legacy keys now stay inside the extension window. Long notices scroll independently while the title, Cancel and Confirm buttons remain visible.
+
+Press Esc or choose Cancel to stop without downloading a file or changing keys. Keyboard focus returns to the button that opened the dialog. Long key names and small windows are supported in English and Simplified Chinese, with both light and dark themes.
+
+This update adds no permissions and does not change key storage or browser sync.
+
 ## What's new in 0.5.1
 
 Choose English, Simplified Chinese or Use browser language under Settings → Prefs → Language. Auri follows Edge's language by default. A manual language choice stays on the current device and does not sync.
