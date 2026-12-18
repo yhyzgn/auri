@@ -1,4 +1,4 @@
-# Auri 0.5.2 · Chrome Web Store · Privacy practices
+# Auri 0.6.0 · Chrome Web Store · Current privacy practices submission
 
 [打开 Auri 编辑页](https://chrome.google.com/webstore/devconsole/df645e93-4542-40cc-b100-394169d02f85/nhhjmpknnnhjobdflpeleniacedkmgea/edit) → 隐私权规范。按页面顺序复制以下英文。保存草稿前，请确认已填入本版新增的 storage 和 alarms 两项。
 
@@ -29,14 +29,20 @@ When the user clicks a code, Auri runs a bundled script in the current page to i
 ## storage
 
 ```text
-Auri uses chrome.storage.local to remember this device's sync settings and status. For optional browser sync, chrome.storage.sync exchanges encrypted verification keys, entry names, notes, website rules, and display preferences, along with public device keys and encrypted key material needed to connect devices. Auri encrypts sensitive records locally before sending them through Chrome sync.
+Auri uses chrome.storage.local to remember this device's sync settings and status. For optional browser sync, chrome.storage.sync carries readable verification keys, entry names, notes, matching domains, code settings and display preferences. Google can access this sync data. Auri does not add app-level encryption; compression or encoding is not encryption. Chrome account security and network transport protection are provided by the browser and its sync service, not by Auri. Existing-key profiles require explicit opt-in and renewed consent after upgrading to 0.6.0. After an upgraded device uploads the new readable protocol, an empty profile can join after consent without the source device being online; Chrome controls delivery timing, so it is not necessarily immediate. New profiles cannot decrypt legacy encrypted-only 0.5.x sync data. The `storage` permission is used for browser sync and local sync state.
 ```
 
 ## alarms
 
 ```text
-While browser sync is enabled, Auri schedules a check every five minutes to receive updates and retry interrupted transfers, even when the popup is closed. This lets changes to verification keys and preferences reach other devices on the same browser account. Auri removes the alarm when the user turns off sync on this device.
+Auri uses alarms to schedule browser-sync checks and retry interrupted transfers. Delivery timing is determined by Chrome sync and may be delayed; Auri does not promise instant updates.
 ```
+
+## data-use disclosure for 0.6.0
+
+Browser sync is optional and sends readable key records, names, notes, matching domains, verification settings and display preferences to Chrome sync. Google is the sync provider and can access the records. Auri does not add encryption to browser-sync data; compression or encoding is not encryption. This describes the sync payload, not a lack of network transport protection. Browser sync is not a backup. Manual remote backups remain separately encrypted on the device with the user's chosen backup passphrase.
+
+The `storage` permission supports reading and writing browser extension sync data and local sync status. The `alarms` permission schedules sync checks and retries. Auri's background worker handles sync without reading web pages.
 
 ## identity（可选）
 

@@ -8,9 +8,10 @@ import { SyncCapacityError } from '../lib/sync-packet';
 
 async function run(command: SyncCommand | 'wake'): Promise<SyncStatus | undefined> {
   const stored = (await browser.storage.local.get(statusKey))[statusKey] as SyncStatus | undefined;
-  if (command === 'wake' && stored?.consent !== CONSENT_VERSION) return;
+  // Only opening the popup after the renewed notice was accepted may renew sync consent.
+  if (command !== 'open' && stored?.consent !== CONSENT_VERSION) return;
   const status: SyncStatus = {
-    ...stored, consent: CONSENT_VERSION, mode: stored?.mode ?? 'auto', state: 'idle',
+    ...stored, consent: command === 'open' ? CONSENT_VERSION : stored!.consent, mode: stored?.mode ?? 'auto', state: 'idle',
   };
   if (command === 'disable') status.mode = 'off';
   if (command === 'enable') status.mode = 'on';
@@ -51,7 +52,7 @@ export default defineBackground(() => {
     return true;
   });
   browser.storage.onChanged.addListener((changes, area) => {
-    if (area === 'sync' && Object.keys(changes).some(key => /^(ak|aw|ad):/.test(key))) void enqueue('wake');
+    if (area === 'sync' && Object.keys(changes).some(key => /^(as|ad):/.test(key))) void enqueue('wake');
   });
   browser.alarms.onAlarm.addListener(alarm => { if (alarm.name === statusKey) void enqueue('wake'); });
   browser.runtime.onStartup.addListener(() => { void enqueue('wake'); });

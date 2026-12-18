@@ -1,5 +1,25 @@
 # Auri for Microsoft Edge
 
+## Current 0.6.0 Microsoft Edge Add-ons submission
+
+### What's new in 0.6.0
+
+Browser sync is optional. After each device accepts the renewed notice, devices with existing keys must explicitly enable sync. An empty new profile can join after the updated key-holding device uploads the new protocol; that device does not need to stay online or reply. Edge controls delivery timing, so updates are not necessarily immediate. New profiles cannot decrypt legacy encrypted-only sync data from 0.5.x; update a device that still has the keys, renew consent and upload before adding a new profile. Browser sync sends readable key records (keys, names, notes, matching domains and code settings) and display preferences to Microsoft through Edge sync. Auri adds no encryption; compression or encoding is not encryption. Edge account protections and network transport security remain part of the browser service. Sync is not a backup. Manual remote backups remain separately encrypted with the passphrase you choose.
+
+### Microsoft Edge Add-ons description for 0.6.0
+
+Open Auri from the Edge toolbar to find a verification code for the site you're visiting. Check the address, then click the code to fill it in. If Auri can't fill the field, it copies the code so you can paste it. Add keys manually or scan a TOTP QR code on a setup page. Auri reads the selected area locally and discards the temporary screenshot. Codes work offline.
+
+Add notes and matching domains to organize entries. Auri filters by the current site when possible and can show all keys instead. Your local key list remains encrypted with AES-256-GCM. Exported JSON and TXT files are unencrypted. Manual remote backups remain separate: Auri encrypts them on your device with a backup passphrase before uploading.
+
+Optional Edge sync sends readable keys, names, notes, matching domains, code settings and display preferences to Microsoft through Edge sync. Auri does not add app-level encryption; compression or encoding is not encryption. This disclosure concerns the sync payload, not network transport security. Use the same Edge account and extension ID with extension sync enabled. Existing-key devices require explicit opt-in and renewed consent after upgrading. A new empty profile can join after consent and after an upgraded device uploads; the source device need not stay online or reply. Edge determines delivery timing, so sync may be delayed. New profiles cannot decrypt older encrypted-only 0.5.x sync data; update and consent on a device holding the keys, enable sync and upload first. Browser sync is not a backup, and turning it off does not delete existing cloud or device copies. Limits are 102,400 bytes total, 8,192 bytes per item and 512 items; exceeding them pauses sync without truncating or reverting saved changes.
+
+### Current permission disclosure
+
+`storage` supports local sync status and readable browser extension sync records. `alarms` schedules sync checks and retries. The background worker handles sync without reading web pages.
+
+## Historical release notes: 0.5.2 and earlier (not current listing text)
+
 ## What's new in 0.5.2
 
 Confirmation dialogs for deleting keys, exporting JSON or TXT, restoring local or remote backups, and replacing legacy keys now stay inside the extension window. Long notices scroll independently while the title, Cancel and Confirm buttons remain visible.

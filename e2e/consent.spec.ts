@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures';
 import type { Page } from '@playwright/test';
 
-const CONSENT_CHECKBOX = '我已了解本地加密的保护范围和明文导出风险，同意继续使用 Auri。';
+const CONSENT_CHECKBOX = '我已了解本地加密的保护范围、明文导出和浏览器同步的风险，同意继续使用 Auri。';
 const CONSENT_BUTTON = '我已了解并继续';
 
 async function accept(page: Page) {
@@ -117,7 +117,8 @@ test.describe('data-use consent gate', () => {
     await expect(page.getByRole('checkbox', { name: CONSENT_CHECKBOX, exact: true })).toBeVisible();
     await expect(page.getByText('可选远程备份', { exact: true })).toBeVisible();
     await expect(page.getByText(/不保存服务凭据或备份口令/)).toBeVisible();
-    await expect(page.getByText(/同账号新设备确认本说明后会自动加入/)).toBeVisible();
+    await expect(page.getByText(/Google 或 Microsoft 的浏览器同步服务会接收可读取的密钥/)).toBeVisible();
+    await expect(page.getByText('浏览器同步：同步副本不经 Auri 额外加密', { exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: '远程备份', exact: true })).toHaveCount(0);
     expect(await events(page)).toEqual([]);
     expect(network).toEqual([]);

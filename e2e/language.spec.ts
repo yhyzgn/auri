@@ -95,6 +95,9 @@ for (const [uiLocale, language] of [['zh-CN', 'zh-CN'], ['en-US', 'en'], ['fr-FR
         await expect(dialog).toBeVisible();
         await expect(cancel).toBeFocused();
         await expect(dialog).toContainText(english ? 'Deletions and restores also sync' : '删除和恢复操作也会同步');
+        await expect(dialog).toContainText(english ? 'Sync copies have no additional Auri encryption' : '同步副本不经 Auri 额外加密');
+        await expect(dialog).toContainText(english ? 'receives readable keys' : '接收可读取的密钥');
+        await expect(dialog).toContainText(english ? 'without a response from an existing device' : '无需旧设备响应');
         await expect(dialog).toBeInViewport({ ratio: 1 });
         await expect(enable).toBeInViewport({ ratio: 1 });
         await expect(cancel).toBeInViewport({ ratio: 1 });

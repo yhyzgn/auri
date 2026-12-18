@@ -40,7 +40,8 @@ type SettingsProps = {
 
 const syncMessages = {
   idle: t('在第一台设备上开启。其他新设备确认数据使用说明后可自动加入。', 'Turn on sync on your first device. New devices can join automatically once you accept the data use notice.'),
-  waiting: t('等待已有设备传递加密信息。请在已有设备上打开浏览器并联网。', 'Waiting for encryption details from a synced device. Open your browser on that device and connect to the internet.'),
+  waiting: t('同步数据尚未接收完整，保留本机密钥并等待浏览器继续传输。', 'Sync data has not fully arrived. Local keys are preserved while the browser continues delivery.'),
+  legacy: t('发现旧版加密同步数据。请先在持有密钥的设备更新 Auri，并确认新版说明后上传。不要卸载或清空原设备。', 'Found legacy encrypted sync data. Update Auri on a device holding your keys, accept the new notice and let it upload. Do not uninstall or clear that device.'),
   ready: t('已写入浏览器同步区。其他设备的接收时间由浏览器决定。', 'Saved to browser sync storage. Your browser determines when other devices receive updates.'),
   capacity: t('同步空间不足（上限约 100 KB），本机数据已保留。请另存备份。', 'Sync storage is full (about 100 KB). Your local data is intact. Save a separate backup.'),
   error: t('同步暂未完成，已保留本机数据。请检查浏览器同步设置，稍后自动重试。', 'Sync is incomplete. Your local data is intact. Check your browser sync settings. Auri will retry automatically.'),
@@ -119,7 +120,7 @@ export function Settings({ preferences, sync, syncPending, syncUnavailable, onSy
             <p className="hint" role="status" id="sync-status">{syncUnavailable ? t('无法连接同步服务，请重新打开扩展。', 'Could not connect to sync. Reopen the extension.')
               : syncPending || !sync ? t('正在检查同步状态…', 'Checking sync status…')
               : sync.mode === 'off' ? t('本机同步已关闭。现有本机和云端副本都会保留。', 'Sync is off on this device. Existing local and cloud copies are preserved.') : syncMessages[sync.state]}</p>
-            <p className="hint" id="sync-help">{t('请在同一浏览器账号下开启扩展同步。密钥、网站规则和偏好会加密同步，删除也会同步。Chrome 与 Edge 各自独立。', 'Enable extension sync with the same browser account on each device. Auri encrypts keys, site rules and preferences before syncing. Deletions sync too. Chrome and Edge sync separately.')}</p>
+            <p className="hint" id="sync-help">{t('请在同一浏览器账号下开启扩展同步。同步副本不经 Auri 额外加密，保护依赖浏览器账号与同步服务；本机密钥仍加密保存。数据上传后，新设备接收无需旧设备响应。删除也会同步。Chrome 与 Edge 各自独立。', 'Enable extension sync with the same browser account on each device. Sync copies have no additional Auri encryption and rely on your browser account and sync service; local keys remain encrypted. Once uploaded, a new device can receive data without a response from an existing device. Deletions sync too. Chrome and Edge sync separately.')}</p>
             {sync?.mode === 'auto' && <button type="button" className="text-button" disabled={syncPending} onClick={() => onSyncChange(false)}>{t('不自动加入同步', 'Disable automatic enrollment in sync')}</button>}
           </fieldset>
         )}
@@ -129,8 +130,8 @@ export function Settings({ preferences, sync, syncPending, syncUnavailable, onSy
       <ConfirmationDialog open={syncConsent} title={t('开启浏览器同步？', 'Enable browser sync?')}
         onCancel={() => setSyncConsent(false)} onConfirm={() => { setSyncConsent(false); onSyncChange(true); }}
         confirmLabel={t('开启同步', 'Enable sync')} disabled={syncPending || busy}>
-          <p>{t('密钥、网站规则和偏好会在本机加密后，交给 Google 或 Microsoft 的浏览器同步服务。', 'Auri encrypts keys, site rules and preferences locally before handing them to Google or Microsoft’s browser sync service.')}</p>
-          <p>{t('同一浏览器账号下的新设备在确认数据使用说明后可自动加入，查看和修改密钥。', 'New devices signed in to the same browser account can automatically join, view and edit keys after accepting the data use notice.')}</p>
+          <p><strong>{t('同步副本不经 Auri 额外加密。', 'Sync copies have no additional Auri encryption.')}</strong>{t(' Google 或 Microsoft 的浏览器同步服务会接收可读取的密钥、名称、备注、网站规则、验证码参数和显示偏好。保护依赖浏览器账号及其同步服务。', ' Google or Microsoft browser sync receives readable keys, names, notes, site rules, code settings and display preferences. Protection depends on your browser account and its sync service.')}</p>
+          <p>{t('数据上传后，同一浏览器账号下的新设备确认说明即可接收，无需旧设备响应。本机密钥与手动远程备份的加密方式不变。', 'Once uploaded, new devices using the same browser account can receive data after accepting the notice, without a response from an existing device. Local key encryption and manual encrypted backups are unchanged.')}</p>
           <p><strong>{t('删除和恢复操作也会同步到其他设备。', 'Deletions and restores also sync to your other devices.')}</strong></p>
           <p>{t('请只在自己的浏览器资料中开启，并另存备份。关闭本机同步不会删除本机、云端或其他设备上的副本。', 'Only enable sync in your own browser profile and keep a separate backup. Turning off sync on this device leaves local, cloud and other device copies intact.')}</p>
       </ConfirmationDialog>
@@ -142,7 +143,7 @@ const requiredPermissions = [
   ['activeTab', t('当前标签页', 'Active tab'), t('点击扩展时临时读取当前网址，用于匹配密钥、填充和框选截图。跨来源导航或关闭标签页后失效。', 'Clicking Auri temporarily grants access to the current URL for matching keys, filling codes and selecting a screenshot area. Access ends when you navigate to a different origin or close the tab.')],
   ['scripting', t('页面脚本', 'Page scripts'), t('填充时检查输入框与标签，不覆盖已填内容。扫描时显示临时框选层，仅返回选区坐标。密钥不会传给网页。', 'Auri checks fields and labels without overwriting existing values. During scanning, a temporary overlay returns only the selection coordinates. Auri never sends secret keys to the page.')],
   ['clipboardWrite', t('写入剪贴板', 'Copy codes'), t('无法填充时复制验证码，不读取剪贴板。系统历史或其他应用可能读取验证码。', 'Auri copies codes when it cannot fill them. It never reads the clipboard. Clipboard history or other apps may access copied codes.')],
-  ['storage', t('浏览器同步存储', 'Sync storage'), t('保存本机同步状态，使用浏览器账号传递加密数据和设备公钥。', 'Auri saves sync status locally and transfers encrypted data and device public keys through your browser account.')],
+  ['storage', t('浏览器同步存储', 'Sync storage'), t('保存本机同步状态，使用浏览器账号传递可读取的密钥和显示偏好；同步副本不经 Auri 额外加密。', 'Auri saves sync status locally and transfers readable keys and display preferences through your browser account, without additional Auri encryption.')],
   ['alarms', t('定时检查同步', 'Sync checks'), t('开启同步后在后台检查更新、重试未完成的同步。', 'When sync is on, Auri checks for updates in the background and retries incomplete syncs.')],
 ] as const;
 

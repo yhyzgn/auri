@@ -5,7 +5,8 @@ export type SyncCommand = 'open' | 'enable' | 'disable' | 'changed';
 export interface SyncStatus {
   consent: string;
   mode: 'auto' | 'on' | 'off';
-  state: 'idle' | 'waiting' | 'ready' | 'capacity' | 'error' | 'missing';
+  state: 'idle' | 'waiting' | 'ready' | 'capacity' | 'error' | 'missing' | 'legacy';
+
   revision?: string;
 }
 

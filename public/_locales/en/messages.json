@@ -1,5 +1,5 @@
 {
   "extensionName": { "message": "Auri" },
-  "extensionDescription": { "message": "Generate two-step verification codes offline, fill them in with a click, scan QR codes, and sync encrypted keys across devices." },
+  "extensionDescription": { "message": "Generate offline TOTP codes, fill with a click, scan QR codes, and sync readable keys through Chrome or Edge sync." },
   "language": { "message": "en" }
 }

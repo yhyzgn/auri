@@ -1,29 +1,45 @@
 import { browser } from 'wxt/browser';
 import { openDatabase, readVault, commitSync } from './storage';
-import { readPreferences } from './preferences';
+import { readPreferences, type Preferences } from './preferences';
 import { seal, unseal, type Sealed } from './local-crypto';
-import { createIdentity, exchange, type Identity } from './sync-keys';
+import { createIdentity, readLegacyKeys, type Identity } from './sync-keys';
 import { mergeSync, type Snapshot, type Contributions } from './sync-merge';
-import { splitPacket, readPacket, checkCapacity, encodePacket, decodePacket, type Packet } from './sync-packet';
+import { splitPacket, readPacket, readLegacyPacket, decodeLegacyPacket, checkCapacity, encodePacket, decodePacket, type Packet } from './sync-packet';
 import type { SyncStatus } from './sync-client';
 
 interface State {
   identity: Identity;
   previous?: Sealed;
   packets: Map<string, Packet>;
+  legacyPackets: Map<string, Packet>;
 }
 
 async function readState(): Promise<State | undefined> {
   const db = await openDatabase();
   const request = db.transaction('vault').objectStore('vault').get('browser-sync');
   db.close();
-  return new Promise((resolve, reject) => {
+  const raw = await new Promise<(Omit<State, 'legacyPackets'> & { cache?: Sealed }) | undefined>((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
+  if (!raw) return;
+  if (raw.cache) {
+    const cache = JSON.parse(await unseal(raw.cache, `auri:sync-cache:${raw.identity.id}`));
+    return { identity: raw.identity, previous: raw.previous,
+      packets: new Map(cache.packets), legacyPackets: new Map(cache.legacyPackets) };
+  }
+  return { identity: raw.identity, previous: raw.previous,
+    packets: new Map(), legacyPackets: raw.packets };
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const isDeviceId = (id: string) => /^[A-Za-z0-9_-]{87}$/.test(id);
+
+async function persist(expected: { expectedRevision: string | null; expectedPreferences: Preferences }, preferences: Preferences, state: State, accounts?: Snapshot['accounts']) {
+  const cache = await seal(JSON.stringify({ packets: [...state.packets], legacyPackets: [...state.legacyPackets] }), `auri:sync-cache:${state.identity.id}`);
+  // CryptoKey and ArrayBuffer must be cloned by IndexedDB, never serialized as JSON.
+  await commitSync({ ...expected, preferences, accounts, state: { identity: state.identity, previous: state.previous, cache } });
+}
 
 async function publish(cloud: Record<string, unknown>, changes: Record<string, unknown>) {
   if (!Object.keys(changes).length) return;
@@ -31,88 +47,104 @@ async function publish(cloud: Record<string, unknown>, changes: Record<string, u
   await browser.storage.sync.set(changes);
 }
 
-// One worker serializes sync passes. Concurrent UI writes are guarded by the vault revision.
+function receive(packets: Map<string, Packet>, peer: string, packet: Packet) {
+  const previous = packets.get(peer);
+  if (!previous || packet.version > previous.version) packets.set(peer, packet);
+  else if (packet.version === previous.version && packet.text !== previous.text) throw new Error('同一版本的同步内容不一致。');
+}
+
+// A worker serializes passes; the vault revision protects concurrent edits in the popup.
 export async function synchronize(status: SyncStatus): Promise<void> {
   const cloud = await browser.storage.sync.get(null);
-  const peers = Object.keys(cloud).filter(k => k.startsWith('ak:')).map(k => k.slice(3));
-  if (status.mode === 'auto' && !peers.length) return;
+  const directIds = [...new Set(Object.keys(cloud).filter(key => key.startsWith('as:')).map(key => key.slice(3, key.lastIndexOf(':'))))];
+  const legacyIds = [...new Set(Object.keys(cloud).filter(key => key.startsWith('ad:')).map(key => key.slice(3, key.lastIndexOf(':'))))];
+  if ([...directIds, ...legacyIds].some(id => !isDeviceId(id))) throw new Error('同步设备标识无效。');
   const [vault, preferences, saved] = await Promise.all([readVault(), readPreferences(), readState()]);
   if (status.mode === 'auto') {
-    if (vault || saved) {
-      status.mode = 'off';
+    if (vault || saved) { status.mode = 'off'; return; }
+    if (!directIds.length) {
+      if (legacyIds.length) status.state = 'legacy';
       return;
     }
     status.mode = 'on';
   }
-  if (vault && 'envelope' in vault) throw new Error('旧密钥需要先手动恢复。');
+  if (vault && 'envelope' in vault) { status.state = 'legacy'; return; }
   const current: Snapshot = { accounts: vault?.accounts ?? [], preferences };
-  const local: State = saved ?? { identity: await createIdentity(), packets: new Map() };
+  const local: State = saved ?? { identity: await createIdentity(), packets: new Map(), legacyPackets: new Map() };
   const id = local.identity.id;
   const expected = { expectedRevision: vault?.revision ?? null, expectedPreferences: preferences };
-  // Never silently move an existing keyring to a cleared or different account.
-  if (saved?.packets.has(id) && !peers.includes(id)) {
+  if ((local.packets.has(id) && !directIds.includes(id)) ||
+      (local.legacyPackets.has(id) && !directIds.includes(id) && !Object.hasOwn(cloud, `ak:${id}`))) {
     status.state = 'missing';
     return;
   }
-  const { identity, keys, changes } = await exchange(local.identity, cloud);
-  const state = { ...local, identity };
-  if (!saved || identity !== local.identity || !peers.includes(id)) {
-    // Keep private keys durable even if the popup closes or delivery is interrupted.
-    await commitSync({ ...expected, preferences, state });
-  }
-  if (!peers.includes(id)) {
-    await publish(cloud, changes);
-    Object.assign(cloud, changes);
-    for (const key of Object.keys(changes)) delete changes[key];
-  }
+
+  const packets = new Map(local.packets);
   const incoming = new Map<string, Contributions>();
-  const packets = new Map(state.packets);
-  let waiting = false;
-  for (const peer of peers) {
-    if (peer === id) continue;
-    const packet = readPacket(cloud, peer);
-    if (!packet) continue;
-    if (!keys.has(peer)) {
-      waiting = true;
-      continue;
+  for (const peer of directIds) {
+    let packet: Packet | null;
+    try { packet = readPacket(cloud, peer); }
+    catch (error) {
+      if (error instanceof Error && error.message.includes('不完整')) { status.state = 'waiting'; return; }
+      throw error;
     }
-    const last = packets.get(peer);
-    if (!last || packet.version > last.version) packets.set(peer, packet);
-    else if (packet.version === last.version && packet.text !== last.text) throw new Error('同一版本的同步内容不一致。');
+    if (packet) {
+      const contents = decodePacket(packet);
+      receive(packets, peer, packet);
+      if (packets.get(peer) === packet) incoming.set(peer, contents);
+    }
   }
-  if (waiting) {
-    await publish(cloud, changes);
-    status.state = 'waiting';
-    return;
+  for (const [peer, packet] of packets) if (!incoming.has(peer)) incoming.set(peer, decodePacket(packet));
+
+  const legacyPackets = new Map(local.legacyPackets);
+  const legacyKeys = legacyIds.length || legacyPackets.size ? await readLegacyKeys(local.identity) : new Map<string, CryptoKey>();
+  let legacy = false;
+  for (const peer of legacyIds) {
+    if (packets.has(peer)) continue;
+    if (!legacyKeys.has(peer)) { legacy = true; continue; }
+    let packet: Packet | null;
+    try { packet = readLegacyPacket(cloud, peer); }
+    catch { legacy = true; continue; }
+    if (packet) receive(legacyPackets, peer, packet);
   }
-  for (const [peer, packet] of packets) {
-    const key = keys.get(peer);
-    if (!key) throw new Error('无法解密已关联设备的数据。');
-    incoming.set(peer, await decodePacket(peer, key, packet));
+  for (const [peer, packet] of legacyPackets) {
+    if (packets.has(peer)) continue;
+    const key = legacyKeys.get(peer);
+    if (!key) throw new Error('无法解密已有的旧版同步记录。');
+    incoming.set(peer, await decodeLegacyPacket(peer, key, packet));
   }
+  if (legacy && !current.accounts.length && !incoming.size) { status.state = 'legacy'; return; }
+
   const context = `auri:baseline:${id}`;
-  const previous: Snapshot | null = state.previous ? JSON.parse(await unseal(state.previous, context)) : null;
+  const previous: Snapshot | null = local.previous ? JSON.parse(await unseal(local.previous, context)) : null;
   const { snapshot, own } = mergeSync(id, current, previous, incoming);
   let packet = packets.get(id);
   if (!packet || !same(incoming.get(id), own)) {
-    packet = await encodePacket(id, keys.get(id)!, (packet?.version ?? 0) + 1, own);
+    packet = encodePacket((packet?.version ?? 0) + 1, own);
     packets.set(id, packet);
   }
   const parts = splitPacket(id, packet);
-  const obsolete = Object.keys(cloud).filter(k => k.startsWith(`ad:${id}:`) && !Object.hasOwn(parts, k));
-  for (const [name, value] of Object.entries(parts)) {
-    if (!same(cloud[name], value)) changes[name] = value;
-  }
+  const changes = Object.fromEntries(Object.entries(parts).filter(([name, value]) => !same(cloud[name], value)));
   checkCapacity(cloud, changes);
+  // Save the identity before the first upload so a restart cannot invent another owner.
+  if (!saved) await persist(expected, preferences, local);
+  // Establish the cloud record before caching it; failed first uploads remain retryable.
+  if (!local.packets.has(id) && !directIds.includes(id)) {
+    await publish(cloud, changes);
+    Object.assign(cloud, changes);
+    for (const name of Object.keys(changes)) delete changes[name];
+  }
   const accountsChanged = !same(current.accounts, snapshot.accounts);
-  const applied = accountsChanged || !same(preferences, snapshot.preferences);
-  if (applied || !same(previous, snapshot) || [...packets].some(([peer, p]) => p !== state.packets.get(peer))) {
-    const baseline = await seal(JSON.stringify(snapshot), context);
-    await commitSync({ ...expected, preferences: snapshot.preferences,
-      accounts: accountsChanged ? snapshot.accounts : undefined, state: { identity, packets, previous: baseline } });
-    if (applied) status.revision = crypto.randomUUID();
+  const preferencesChanged = !same(preferences, snapshot.preferences);
+  if (!saved || accountsChanged || preferencesChanged || !same(previous, snapshot) ||
+      !same([...local.packets], [...packets]) || !same([...local.legacyPackets], [...legacyPackets])) {
+    await persist(expected, snapshot.preferences, {
+      identity: local.identity, packets, legacyPackets, previous: await seal(JSON.stringify(snapshot), context),
+    }, accountsChanged ? snapshot.accounts : undefined);
+    if (accountsChanged || preferencesChanged) status.revision = crypto.randomUUID();
   }
   await publish(cloud, changes);
+  const obsolete = Object.keys(cloud).filter(key => key.startsWith(`as:${id}:`) && !Object.hasOwn(parts, key));
   if (obsolete.length) await browser.storage.sync.remove(obsolete);
-  status.state = 'ready';
+  status.state = legacy ? 'legacy' : 'ready';
 }
