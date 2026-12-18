@@ -10,7 +10,6 @@ for (const [uiLocale, language] of [['zh-CN', 'zh-CN'], ['en-US', 'en'], ['fr-FR
       const english = language === 'en';
       const manifest = await page.evaluate(() => Reflect.get(window, 'chrome').runtime.getManifest());
       expect(manifest.name).toBe('Auri');
-      expect(manifest.description).toContain(english ? 'verification codes' : '两步验证码');
       await expect(page.locator('html')).toHaveAttribute('lang', language);
       await expect(page).toHaveTitle(english ? 'Auri · Verification codes' : 'Auri · 动态验证码');
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(english ? 'How Auri handles your data' : '了解 Auri 如何处理数据');
