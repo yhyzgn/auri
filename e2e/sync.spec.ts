@@ -47,8 +47,8 @@ test('an approved fresh profile joins, receives settings and merges offline addi
   await a.getByLabel('自动筛选当前网站', { exact: true }).uncheck();
   await expect(toggle(a)).not.toBeChecked();
   expect(await records(a)).toEqual({});
-  a.once('dialog', dialog => dialog.accept());
   await toggle(a).click();
+  await a.getByRole('dialog', { name: '开启浏览器同步？' }).getByRole('button', { name: '开启同步', exact: true }).click();
   await expect(a.getByText(/已写入浏览器同步区/)).toBeVisible();
   const initial = await records(a);
   expect(JSON.stringify(initial)).not.toMatch(/First|example\.test|AAAAAAAAAAAAAAAA|compact|dark/);

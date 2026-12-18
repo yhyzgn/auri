@@ -1,5 +1,13 @@
 # Auri for Chrome
 
+## What's new in 0.5.1
+
+Choose English, Simplified Chinese or Use browser language under Settings → Prefs → Language. Auri follows Chrome's language by default. A manual language choice stays on the current device and does not sync.
+
+The browser sync confirmation now scrolls so you can read the complete notice in the toolbar popup. Sync stays off until you accept.
+
+The default README is now in English, with Chinese, Japanese, Spanish, French and German editions. It includes the Chrome Web Store install link, development-to-store migration steps, supported formats, import limits and troubleshooting. Documentation languages do not add interface languages; the interface supports English and Simplified Chinese.
+
 ## What's new in 0.4.1
 
 Auri now encrypts your saved two-step verification keys and any backup locations you choose to remember. After you accept the updated data notice, Auri migrates existing records on this Chrome profile. You can keep using Auri without a master password.

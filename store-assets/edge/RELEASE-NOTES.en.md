@@ -1,5 +1,13 @@
 # Auri for Microsoft Edge
 
+## What's new in 0.5.1
+
+Choose English, Simplified Chinese or Use browser language under Settings → Prefs → Language. Auri follows Edge's language by default. A manual language choice stays on the current device and does not sync.
+
+The browser sync confirmation now scrolls so you can read the complete notice in the toolbar popup. Sync stays off until you accept.
+
+The default README is now in English, with Chinese, Japanese, Spanish, French and German editions. It adds migration guidance, supported formats, import limits and troubleshooting. The Edge Add-ons badge remains disabled until the first store listing is available. Documentation languages do not add interface languages; the interface supports English and Simplified Chinese.
+
 ## Release notes for 0.4.1
 
 Generate six- or eight-digit verification codes in Microsoft Edge, even when you're offline. Add a key from a QR code or enter it manually, then click a code to fill it in on a sign-in page.

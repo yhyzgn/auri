@@ -240,7 +240,6 @@ export default function App() {
 
   async function changeSync(enable: boolean) {
     if (syncPending) return;
-    if (enable && !window.confirm(t('开启浏览器同步？\n密钥和偏好会在本机加密后交给浏览器同步。同一账号下的设备可自动加入、查看和修改密钥，删除和恢复操作也会同步。请只在自己的浏览器资料中开启，并另存备份。', 'Enable browser sync?\nAuri encrypts keys and preferences locally before handing them to your browser to sync. Devices signed in to the same account can automatically join, view and edit keys. Deletions and restores also sync. Only enable sync in your own browser profile and keep a separate backup.'))) return;
     setSyncPending(true);
     const result = await requestSync(enable ? 'enable' : 'disable');
     if (result) setSync(result);
@@ -492,7 +491,7 @@ export default function App() {
         </div>
         {view === 'settings' ? <Settings preferences={preferences} busy={busy} onPreferencesChange={savePreferences}
           sync={sync} syncPending={syncPending} syncUnavailable={syncUnavailable} onSyncChange={changeSync}
-          initialSection={panel && panel !== 'add' ? '导入与备份' : '密钥管理'} inTask={!!panel}
+          initialSection={panel && panel !== 'add' ? '导入与备份' : new URLSearchParams(window.location.search).get('section') === 'preferences' ? '偏好设置' : '密钥管理'} inTask={!!panel}
           onSectionChange={() => { clearFeedback(); window.history.replaceState(null, '', `${window.location.pathname}?settings=1`); }}
           managementAction={usable && <button ref={addButton} type="button" className="text-button" disabled={busy} onClick={() => { clearFeedback(); setPanel('add'); }}>{t('添加密钥', 'Add key')}</button>}
           management={usable ? panel === 'add' ? <AddAccountForm busy={busy} onSubmit={submitAccount} onScan={startQrScan} /> : (

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { browser, type Browser } from 'wxt/browser';
-import { language, t } from '../../lib/i18n';
+import { language, readLanguagePreference, writeLanguagePreference, t, type LanguagePreference } from '../../lib/i18n';
 import type { Preferences } from '../../lib/preferences';
 import type { SyncStatus } from '../../lib/sync-client';
 import './settings.css';
@@ -33,7 +33,7 @@ type SettingsProps = {
   management: ReactNode;
   managementAction: ReactNode;
   onSectionChange: () => void;
-  initialSection: '密钥管理' | '导入与备份';
+  initialSection: '密钥管理' | '导入与备份' | '偏好设置';
   children: ReactNode;
 };
 
@@ -49,7 +49,30 @@ const syncMessages = {
 export function Settings({ preferences, sync, syncPending, syncUnavailable, onSyncChange, busy, inTask, onPreferencesChange, management, managementAction, onSectionChange, initialSection, children }: SettingsProps) {
   const [section, setSection] = useState<(typeof sections)[number]['name']>(initialSection);
   const heading = useRef<HTMLHeadingElement>(null);
+  const [languageError, setLanguageError] = useState('');
+  const [syncConsent, setSyncConsent] = useState(false);
+  const syncDialog = useRef<HTMLDialogElement>(null);
+  const syncCancel = useRef<HTMLButtonElement>(null);
   useEffect(() => { heading.current?.focus(); }, [section]);
+  useEffect(() => {
+    if (syncConsent) {
+      syncDialog.current?.showModal();
+      syncCancel.current?.focus();
+    } else syncDialog.current?.close();
+  }, [syncConsent]);
+
+  function changeLanguage(value: LanguagePreference) {
+    try {
+      writeLanguagePreference(value);
+      const url = new URL(window.location.href);
+      url.searchParams.set('settings', '1');
+      url.searchParams.set('section', 'preferences');
+      window.history.replaceState(null, '', url);
+      window.location.reload();
+    } catch {
+      setLanguageError(t('无法保存语言设置，请检查浏览器本地存储权限。', 'Could not save your language. Check local storage permissions.'));
+    }
+  }
 
   return (
     <section className="settings" aria-labelledby="settings-heading">
@@ -69,6 +92,14 @@ export function Settings({ preferences, sync, syncPending, syncUnavailable, onSy
         {section === '偏好设置' && (
           <fieldset className="settings-preferences" disabled={busy}>
             <legend className="sr-only">{sectionTitles[section]}</legend>
+            <label htmlFor="settings-language">{t('界面语言', 'Language')}</label>
+            <select id="settings-language" value={readLanguagePreference()}
+              onChange={event => changeLanguage(event.target.value as LanguagePreference)}>
+              <option value="system">{t('跟随浏览器', 'Use browser language')}</option>
+              <option value="zh-CN">{t('简体中文', 'Chinese (Simplified)')}</option>
+              <option value="en">English</option>
+            </select>
+            {languageError && <p className="error-message" role="alert">{languageError}</p>}
             <label htmlFor="settings-theme">{t('外观主题', 'Theme')}</label>
             <select id="settings-theme" value={preferences.theme}
               onChange={event => onPreferencesChange({ ...preferences, theme: event.target.value as Preferences['theme'] })}>
@@ -89,7 +120,7 @@ export function Settings({ preferences, sync, syncPending, syncUnavailable, onSy
             <p id="settings-auto-filter-hint" className="hint">{t('优先按域名规则匹配，未设置规则时按密钥名称匹配。没有匹配项或关闭筛选时显示全部密钥。', 'Auri matches domain rules first and uses the key name if no rules are set. All keys appear if nothing matches or filtering is off.')}</p>
             <label className="settings-checkbox">
               <input type="checkbox" checked={sync?.mode === 'on'} disabled={syncPending || (!sync && !syncUnavailable)}
-                aria-describedby="sync-status sync-help" onChange={event => onSyncChange(event.target.checked)} />
+                aria-describedby="sync-status sync-help" onChange={event => event.target.checked ? setSyncConsent(true) : onSyncChange(false)} />
               <span>{t('浏览器同步', 'Browser sync')}</span>
             </label>
             <p className="hint" role="status" id="sync-status">{syncUnavailable ? t('无法连接同步服务，请重新打开扩展。', 'Could not connect to sync. Reopen the extension.')
@@ -102,6 +133,20 @@ export function Settings({ preferences, sync, syncPending, syncUnavailable, onSy
         {section === '权限管理' && <Permissions />}
         {section === '关于' && <About />}
       </div>
+      <dialog ref={syncDialog} className="sync-confirmation" aria-labelledby="sync-confirmation-heading" aria-describedby="sync-confirmation-copy"
+        onClose={() => setSyncConsent(false)}>
+        <header><h2 id="sync-confirmation-heading">{t('开启浏览器同步？', 'Enable browser sync?')}</h2></header>
+        <div id="sync-confirmation-copy" className="sync-confirmation-copy" tabIndex={0}>
+          <p>{t('密钥、网站规则和偏好会在本机加密后，交给 Google 或 Microsoft 的浏览器同步服务。', 'Auri encrypts keys, site rules and preferences locally before handing them to Google or Microsoft’s browser sync service.')}</p>
+          <p>{t('同一浏览器账号下的新设备在确认数据使用说明后可自动加入，查看和修改密钥。', 'New devices signed in to the same browser account can automatically join, view and edit keys after accepting the data use notice.')}</p>
+          <p><strong>{t('删除和恢复操作也会同步到其他设备。', 'Deletions and restores also sync to your other devices.')}</strong></p>
+          <p>{t('请只在自己的浏览器资料中开启，并另存备份。关闭本机同步不会删除本机、云端或其他设备上的副本。', 'Only enable sync in your own browser profile and keep a separate backup. Turning off sync on this device leaves local, cloud and other device copies intact.')}</p>
+        </div>
+        <footer>
+          <button ref={syncCancel} type="button" className="secondary" onClick={() => setSyncConsent(false)}>{t('取消', 'Cancel')}</button>
+          <button type="button" className="primary" disabled={syncPending || busy} onClick={() => { setSyncConsent(false); onSyncChange(true); }}>{t('开启同步', 'Enable sync')}</button>
+        </footer>
+      </dialog>
     </section>
   );
 }

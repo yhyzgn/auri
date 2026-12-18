@@ -6,7 +6,7 @@ export default defineConfig({
     default_locale: 'en',
     name: '__MSG_extensionName__',
     description: '__MSG_extensionDescription__',
-    version: '0.5.0',
+    version: '0.5.1',
     minimum_chrome_version: '124',
     permissions: ['clipboardWrite', 'activeTab', 'scripting', 'storage', 'alarms'],
     optional_permissions: ['identity'],

@@ -1,4 +1,4 @@
-# Auri 0.5.0 · Microsoft Edge Add-ons 提交稿
+# Auri 0.5.1 · Microsoft Edge Add-ons 提交稿
 
 在 [Partner Center](https://partner.microsoft.com/dashboard/microsoftedge/public/login?ref=dd) 的 Edge 工作区进入扩展，上传本版经 Edge 验证的 Manifest V3 ZIP。根目录应包含 manifest.json，图片在 Store Listings 单独上传。
 

@@ -1,137 +1,173 @@
 <h1 align="center">
-  <img src="docs/images/auri.png" alt="Auri · 浏览器里的动态验证码。浅色主页展示网站名称、验证码和倒计时。" width="100%" />
+  <img src="docs/images/auri.png" alt="Auri · Verification codes in your browser. The light home screen shows service names, codes and countdowns." width="100%" />
 </h1>
 
-<p align="center">Auri 是一款浏览器两步验证扩展。验证码在本机生成，离线也能用，无需主密码。</p>
+<p align="center">Auri is a two-step verification extension for your browser. Generate codes locally, even offline, without a master password.</p>
 
 <p align="center">
-  <a href="https://github.com/yhyzgn/auri/releases"><strong>下载 Auri</strong></a> ·
-  <a href="CHANGELOG.md">更新记录</a> ·
-  <a href="SUPPORT.md">使用帮助</a>
+  <a href="https://chromewebstore.google.com/detail/auri/nhhjmpknnnhjobdflpeleniacedkmgea"><img src="docs/images/chrome-web-store.png" alt="Install Auri from the Chrome Web Store" width="206" height="58" /></a>
+  &nbsp;&nbsp;
+  <img src="docs/images/edge-addons-unavailable.svg" alt="Microsoft Edge Add-ons: not yet available" width="206" height="58" />
 </p>
 
 <p align="center">
-  <a href="docs/images/settings.png"><img src="docs/images/settings.png" alt="导入与备份：合并 JSON 或 TXT 文件、导出密钥、加密备份到远端，或从备份恢复。" width="408" /></a>
-  <a href="docs/images/qr.png"><img src="docs/images/qr.png" alt="扫码添加：框选网页二维码后，在确认页核对密钥名称和验证参数再保存。" width="408" /></a>
+  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="README.ja.md">日本語</a> · <a href="README.es.md">Español</a> ·
+  <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a>
 </p>
 
-## 安装
+<p align="center">Documentation is available in the languages above. The extension interface supports English and Simplified Chinese and uses your browser language by default.</p>
 
-从 [Chrome 应用商店](https://chromewebstore.google.com/detail/auri/nhhjmpknnnhjobdflpeleniacedkmgea) 安装可自动接收已通过审核的更新。商店审核期间，GitHub 上的版本可能较新。手动安装步骤如下。
+<p align="center">
+  <a href="https://github.com/yhyzgn/auri/releases"><strong>Download Auri</strong></a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="SUPPORT.md">Help</a>
+</p>
 
-1. 在 [GitHub Releases](https://github.com/yhyzgn/auri/releases) 的 **Assets** 中下载文件名以 `-chrome.zip` 结尾的安装包，解压到一个准备长期保留的文件夹。不要选 `Source code`。
-2. 在 Chrome 124 或更高版本中打开 `chrome://extensions`，开启「开发者模式」。使用 Microsoft Edge 时打开 `edge://extensions`。
-3. 点击「加载已解压的扩展程序」，选择包含 `manifest.json` 的文件夹。把 Auri 固定到工具栏，方便登录时打开。
+<p align="center">
+  <a href="docs/images/settings.png"><img src="docs/images/settings.png" alt="Import and backup: merge JSON or TXT files, export keys, create encrypted remote backups, or restore a backup." width="408" /></a>
+  <a href="docs/images/qr.png"><img src="docs/images/qr.png" alt="Scan a QR code on a page, then check the key name and code settings before saving." width="408" /></a>
+</p>
 
-**更新时不要卸载 Auri。** 先备份密钥，再把新版解压到原来的文件夹，在扩展管理页点击 Auri 的刷新按钮。卸载扩展会删除本地密钥。
+## Install
+
+Install from the [Chrome Web Store](https://chromewebstore.google.com/detail/auri/nhhjmpknnnhjobdflpeleniacedkmgea) to receive approved updates automatically. Auri is not yet listed on Microsoft Edge Add-ons; Edge users can install it manually using the steps below. GitHub releases may be newer while a store update is under review.
+
+1. Open [GitHub Releases](https://github.com/yhyzgn/auri/releases). Under **Assets**, download the package ending in `-chrome.zip` and extract it to a folder you will keep. Do not select `Source code`.
+2. In Chrome 124 or later, open `chrome://extensions` and turn on **Developer mode**. In Microsoft Edge, open `edge://extensions` instead.
+3. Choose **Load unpacked** and select the folder containing `manifest.json`. Pin Auri to your toolbar for quick access when signing in.
+
+**Do not uninstall Auri to update it.** Back up your keys first, extract the new version to the same folder, and click Auri's reload button on the extensions page. Uninstalling removes local keys.
 
 <details>
-<summary>没有找到安装包？从源码构建</summary>
+<summary>No installation package? Build from source</summary>
 
-安装 Node.js 22+ 和 Bun 1.3.14+，在项目根目录运行：
+Install Node.js 22+ and Bun 1.3.14+, then run these commands in the project root:
 
 ```sh
 bun install --frozen-lockfile
 bun run build
 ```
 
-按上面的步骤加载 `.output/chrome-mv3/` 文件夹。
+Load the `.output/chrome-mv3/` folder using the steps above.
 
 </details>
 
-## 添加第一个验证码
+### Moving from an unpacked extension to the store version
 
-在网站的安全设置中开启两步验证，选择使用身份验证器。等网站显示二维码后：
+Different extension IDs have separate storage and browser sync data. Installing the store version does not automatically bring over keys from a development copy with a different ID. Export JSON from the old copy, install the store version, import the JSON there, and check that the keys and codes are correct before removing the old copy. Keep the plaintext export private and delete it securely when you no longer need it.
 
-1. 打开 Auri，点击右上角的齿轮，进入「密钥」→「添加密钥」。
-2. 点击「从网页框选二维码」，拖动鼠标框住完整的二维码和四周留白。网站只提供文字密钥时，也可以手动填写。
-3. 核对名称和备注，点击「保存密钥」。回到网站，输入 Auri 生成的验证码，完成绑定。
+## Add your first code
 
-请把网站提供的恢复码另存到安全的地方。删除 Auri 里的密钥并不会关闭网站的两步验证。
+Enable two-step verification in the website's security settings and choose an authenticator app. When the site displays a QR code:
 
-**已经在用其他验证器？** 打开「设置」→「备份」→「导入密钥」，选择 Auri JSON 或 Authenticator TXT 文件。Auri 会跳过重复项，保留已有密钥。确认能正常登录后，再移除旧验证器。
+1. Open Auri, click the gear in the upper-right corner, then choose **Keys → Add key**.
+2. Choose **Scan QR code on page**. Drag a rectangle around the entire QR code, including the clear space around it. If the site only provides a text key, enter it manually instead.
+3. Check the name and note, then choose **Save key**. Return to the website and enter the code from Auri to finish setup.
 
-## 登录时填入验证码
+Keep the website's recovery codes somewhere safe. Deleting a key from Auri does not turn off two-step verification on that website.
 
-在登录页点一下验证码输入框，再打开 Auri，点击对应的验证码。无法直接填入时，Auri 会将验证码复制到剪贴板，你可以手动粘贴。
+**Moving from another authenticator?** Open **Settings → Backup → Import keys** and select an Auri JSON or Authenticator TXT file. Auri skips duplicates and keeps your existing keys. Check that you can sign in before removing your old authenticator.
 
-Auri 会优先显示当前网站的密钥。没有匹配项时，所有密钥都会显示。**填充前请核对浏览器地址栏**，不要只凭名称或图标判断网站是否可信。
+## Fill a code when signing in
 
-### 让 Auri 认出常用网站
+Click the verification code field on the login page, open Auri, then click the matching code. If Auri cannot fill the field, it copies the code so you can paste it yourself.
 
-默认情况下，Auri 会根据密钥名称匹配网站。例如，名为 `Aliyun` 的密钥可以匹配 `signin.aliyun.com`。如果网站没匹配上，打开「设置」→「密钥」，选中对应条目，在「匹配网站」中填写域名，每行一个：
+Auri shows keys matching the current website first. If nothing matches, it shows all keys. **Check the browser address bar before filling a code.** A name or icon alone does not prove a website is genuine.
+
+### Match your usual websites
+
+Auri matches websites by key name by default. For example, a key named `Aliyun` can match `signin.aliyun.com`. If a site does not match, open **Settings → Keys**, select the key, and enter domains under **Website domains**, one per line:
 
 ```text
 example.com
 *.example.com
 ```
 
-第一行匹配 `example.com` 本身，第二行匹配 `login.example.com` 等子域名。填写后，Auri 只按这些规则筛选。想一直查看全部密钥，可以在「设置」→「偏好」中关闭「自动筛选当前网站」。
+The first line matches only `example.com`; the second matches subdomains such as `login.example.com`. Once you add domain rules, Auri uses only those rules for that key. To always see every key, turn off **Automatically filter by current site** in **Settings → Prefs**.
 
-## 备份与换机
+## Supported formats and limits
 
-打开「设置」→「备份」。如果只是换一台电脑，建议选「导出到本机」→「导出 JSON」，然后在新电脑上选择「导入密钥」。这样能保留名称、备注和网站规则，也不会覆盖新电脑上已有的密钥。
+- Time-based codes (TOTP), with SHA-1, SHA-256 or SHA-512, 6 or 8 digits, and periods from 1 to 300 seconds. Use the settings supplied by the website.
+- QR scanning accepts standard `otpauth://totp/` setup codes, not ordinary web links, counter-based HOTP codes or proprietary migration QR codes.
+- File import accepts Auri JSON or UTF-8 Authenticator TXT with one TOTP URL per line. An arbitrary JSON export from another app is not an Auri backup. Files must be at most 1 MiB; a vault can contain up to 1,000 keys. Auri validates the whole import before saving, so an invalid entry does not leave a partial import.
 
-| 你想做什么 | 选择 |
+## Interface language
+
+Auri uses your browser's interface language by default: Simplified Chinese for Chinese browsers and English for other languages. Open **Settings → Prefs → Language** to choose **Use browser language**, **Chinese (Simplified)** or **English**. This choice stays on the current device and does not sync with your keys.
+
+## Backups and moving devices
+
+Open **Settings → Backup**. To move to another computer, choose **Export JSON** under **Export to device**, then **Import keys** on the new computer. This preserves names, notes and website rules without overwriting keys already on the new device.
+
+| What you want to do | Choose |
 | --- | --- |
-| 把密钥添加到现有列表 | **导入密钥**，选择 Auri JSON 或 Authenticator TXT |
-| 转到其他验证器 | **导出 TXT**，每行一个 `otpauth://totp/` 地址，不含网站规则 |
-| 用本机保存的 JSON 替换全部密钥 | **恢复备份**，确认前先备份当前列表 |
-| 把加密副本保存在自己的网盘或仓库 | **远程备份**，选择 Google Drive、WebDAV 或 Git 仓库 |
-| 在同一浏览器和浏览器账号间同步密钥与偏好 | **浏览器同步**，与手动远程备份分开，见下文 |
+| Add keys to your existing list | **Import keys**, using Auri JSON or Authenticator TXT |
+| Move to another authenticator | **Export TXT**; one `otpauth://totp/` URL per line, without website rules |
+| Replace all keys with a local JSON backup | **Restore backup**; back up the current list before confirming |
+| Save an encrypted copy to your own storage | **Remote backup**, using Google Drive, WebDAV or a Git repository |
+| Sync keys and preferences within the same browser and browser account | **Browser sync**, separate from manual remote backups; see below |
 
-**导出的 JSON、TXT 文件未加密。** 拿到文件的人也能生成验证码。请妥善保管，不要把文件发给他人或上传到公开仓库。
+**Exported JSON and TXT files are not encrypted.** Anyone with the file can generate your codes. Keep exports safe. Do not share them or upload them to public repositories.
 
-### 远程备份
+### Remote backups
 
-选择备份位置，设置一个 12 至 256 个字符的备份口令，再点击「加密备份」。Auri 在本机加密后才上传，不会自动同步。添加或修改密钥后，记得重新备份。手动远程备份与浏览器同步是两项独立功能，不共享口令或同步空间。
+Choose a backup location, enter a backup password of 12 to 256 characters, then click **Encrypt and back up**. Auri encrypts the data on your device before uploading it. Backups are manual: create a new one after adding or changing keys. Remote backups and browser sync are separate features; they do not share a password or storage space.
 
-换设备时，选择原来的备份位置，输入原口令，点击「从远端恢复」。确认后，备份会**替换本机全部密钥**。Auri 不保存备份口令，忘记口令就无法解密，请另行保管。
+On a new device, select the original backup location, enter the original password, and choose **Restore from remote backup**. After you confirm, the backup **replaces all local keys**. Auri does not save backup passwords and cannot decrypt a backup if you forget yours. Keep it separately.
 
-### 浏览器同步
+### Browser sync
 
-从 0.5.0 起，你可以在「设置 → 偏好 → 浏览器同步」开启这项功能。
+Available since 0.5.0 in **Settings → Prefs → Browser sync**.
 
-- **适用条件**：仅在同一浏览器（Chrome 或 Edge）、同一浏览器账号、同一扩展 ID，且浏览器自带的扩展同步已开启时可用。Chrome 与 Edge 不会互相同步，不同扩展 ID 也不共享同步数据。首次关联需要至少一台已开启同步的现有设备在线。
-- **如何开启**：在第一台设备打开「设置」→「偏好」→「浏览器同步」并开启。已经保存密钥的设备不会自动加入，必须明确开启。新设备或新浏览器资料在你接受 Auri 的数据处理说明前不会读取浏览器同步数据；接受后若发现同一浏览器账号下已有已开启同步的设备，会自动加入。
-- **同步范围**：密钥条目（名称、备注、匹配域名、验证码参数）以及主题、紧凑排列和自动筛选偏好。不同步备份位置、权限、凭据或数据处理同意记录。
-- **加密与信任**：不需要额外的主密码或同步口令。每台设备在本机生成并保管自己的私钥，只通过浏览器同步交换公开设备密钥和本机加密的变更文档；云端不含明文密钥或偏好。自动信任同一浏览器账号及其同步服务提供方（Google 或 Microsoft），不抵御账号被接管或同步服务被篡改，请保护浏览器账号并留意共用电脑上的账号切换。
-- **延迟与容量**：同步依赖浏览器自身的同步服务，可能延迟，离线设备上线后才收到更改。浏览器同步空间上限为 102,400 字节（约 100 KB），单项上限 8,192 字节，最多 512 项；超过上限时 Auri 会暂停同步并显示错误，不会截断数据，也不会回滚已有更改。
-- **关闭与撤销**：关闭本地浏览器同步后停止后续同步，本机数据和已上传到云端的副本都会保留，也不会删除其他设备上的数据。同步不是备份，也不能立即撤销已经加入的其他设备；如需撤销，请在对应网站重新设置两步验证并管理浏览器同步账号或清除同步数据。
+- **Requirements:** Use the same browser (Chrome or Edge), browser account and extension ID, with the browser's extension sync enabled. Chrome and Edge do not sync with each other, and different extension IDs do not share data. At least one existing device with Auri sync enabled must be online for a new device to join for the first time.
+- **Getting started:** Enable **Browser sync** in **Settings → Prefs** on your first device. Devices that already have keys do not join automatically; you must explicitly enable sync. New devices or browser profiles do not read browser sync data before you accept Auri's data use notice. After acceptance, they join automatically if an existing device has already enabled sync with the same browser account.
+- **What syncs:** Key entries, including names, notes, matching domains and code settings, plus theme, compact layout and site filtering preferences. Backup locations, permissions, credentials, language choices and data use consent do not sync.
+- **Encryption and trust:** No extra master password or sync password is required. Each device generates and keeps its own private key locally. Browser sync carries public device keys and locally encrypted changes, not plaintext keys or preferences. This trusts your browser account and its sync provider (Google or Microsoft); it does not protect against a compromised account or tampered sync service. Protect your account and check account changes on shared computers.
+- **Timing and limits:** Delivery depends on your browser's sync service. Updates may be delayed, and offline devices receive them after reconnecting. The sync storage limit is 102,400 bytes (about 100 KB), with 8,192 bytes per item and up to 512 items. If these limits are exceeded, Auri pauses sync and shows an error. It does not truncate data or undo saved changes.
+- **Turning sync off:** Disabling sync on this device stops future syncing but keeps local data, uploaded cloud copies and data on other devices. Sync is not a backup and cannot immediately revoke devices that have already joined. To revoke access, reset two-step verification on the relevant websites and manage your browser account or clear its sync data.
 
 <details>
-<summary>如何配置 Google Drive、WebDAV 或 Git 仓库？</summary>
+<summary>How do I set up Google Drive, WebDAV or a Git repository?</summary>
 
 **Google Drive**
 
-1. 在 Google Cloud 中启用 Drive API，配置授权同意屏幕。如果应用处于测试阶段，把自己的 Google 账号添加为测试用户。
-2. 创建「Web 应用」类型的 OAuth 客户端。把 Auri「如何配置 Google Drive？」中显示的重定向地址完整复制到已获授权的重定向 URI 列表，保留末尾的 `/`。
-3. 在 Auri 中填入客户端 ID 并登录授权。备份保存在应用专用文件夹中。换设备时使用同一 Google 账号和 Cloud 项目，并登记新设备显示的重定向地址。
+1. Enable the Drive API in Google Cloud and configure the OAuth consent screen. If your application is in testing, add your Google account as a test user.
+2. Create a **Web application** OAuth client. Copy the full redirect URL shown under **How do I set up Google Drive?** in Auri into the authorized redirect URI list, including the trailing `/`.
+3. Enter the client ID in Auri and sign in to authorize access. Backups go into the app-specific folder. On another device, use the same Google account and Cloud project, and register the redirect URL shown on that device.
 
 **WebDAV**
 
-填写包含文件名的完整 HTTPS 地址、用户名和应用密码，例如 `https://cloud.example.com/backups/auri-backup.json`。请先创建目录。服务器需支持 GET、PUT 和强 ETag，以便更新前检查文件是否被改动。
+Enter the full HTTPS file URL, username and app password, for example `https://cloud.example.com/backups/auri-backup.json`. Create the directory first. The server must support GET, PUT and strong ETags so Auri can check whether a file changed before updating it.
 
-**GitHub 或 GitLab**
+**GitHub or GitLab**
 
-建议使用私有仓库。填写仓库的 HTTPS 地址、已有分支和备份文件路径，默认使用 `main` 分支和 `auri-backup.json`。GitHub 令牌需要目标仓库的 Contents 读写权限；GitLab 可使用仅限该项目的 `api` 令牌。每次备份都会新增一次提交，旧版本仍保留在仓库历史中。
+Use a private repository where possible. Enter its HTTPS URL, an existing branch and the backup file path. Defaults are `main` and `auri-backup.json`. A GitHub token needs read/write Contents access to the target repository. For GitLab, you can use an `api` token limited to that project. Every backup creates a commit; older versions remain in repository history.
 
 </details>
 
-## 隐私与安全
+## Privacy and security
 
-- **本地存储**：从 0.4.1 起，Auri 使用 AES-256-GCM 加密密钥列表和你选择记住的备份位置。从 0.4.0 升级后，请打开扩展并确认新的隐私说明，完成迁移。浏览器会自动解密，能使用你浏览器的人仍能查看和导出密钥。
-- **浏览器同步**：仅在你主动开启，或新设备在接受说明后加入时，Auri 才通过浏览器扩展同步服务传输公开设备密钥和加密的密钥、偏好文档。Chrome 的同步服务由 Google 提供，Edge 由 Microsoft 提供，相关数据会传给对应服务商。`storage`、`alarms` 用于同步。后台程序保存偏好设置并处理同步，不读取网页内容。详见[隐私政策](https://yhyzgn.github.io/auri/privacy.html)。
-- **网页扫码**：框选时，浏览器会临时截取当前可见页面。Auri 只识别选中区域，不保存或上传截图。
-- **网站图标**：Auri 会向对应网站请求图标。网站可以看到你的 IP 地址和请求时间，图标请求不包含密钥或验证码。
-- **剪贴板**：其他应用或剪贴板历史可能保留复制的验证码。
-- **远程备份**：不使用远程备份也能正常生成验证码。你可以在「设置」→「权限」中移除授权，这不会删除远端文件。
-- **同步与备份不同**：浏览器同步用于在同一浏览器账号的设备间保持一致，不是备份，请另保留离线导出或手动远程备份与网站恢复码。启用浏览器同步不需要额外的主密码或同步口令；手动远程备份仍使用你单独设置的备份口令。
+- **Local storage:** Since 0.4.1, Auri encrypts your key list and any backup locations you choose to remember using AES-256-GCM. When upgrading from 0.4.0, open the extension and accept the new privacy notice to complete migration. Your browser decrypts the data automatically; anyone who can use your browser profile can still view and export keys.
+- **Browser sync:** Auri sends public device keys and encrypted key and preference documents through your browser's extension sync service only after you enable sync or a new device joins after consent. Google provides Chrome sync; Microsoft provides Edge sync. These providers receive the corresponding data. The `storage` and `alarms` permissions support sync. The background worker saves preferences and handles sync; it does not read page contents. See the [privacy policy](https://yhyzgn.github.io/auri/privacy.en.html).
+- **QR scanning:** Selecting an area temporarily captures the visible page. Auri reads only the selected area and never saves or uploads the screenshot.
+- **Site icons:** Auri requests icons from the corresponding websites. Sites can see your IP address and request time; requests do not contain secret keys or verification codes.
+- **Clipboard:** Other apps or clipboard history may retain copied codes.
+- **Remote backups:** You do not need remote backups to generate codes. Remove optional access in **Settings → Access**; this does not delete remote files.
+- **Sync is not a backup:** Keep offline exports or manual remote backups and your website recovery codes. Browser sync does not require an extra master password or sync password; manual remote backups still use the separate password you choose.
 
-完整的[隐私政策](https://yhyzgn.github.io/auri/privacy.html)也可以在「设置」→「关于」中离线阅读。
+You can also read the complete [privacy policy](https://yhyzgn.github.io/auri/privacy.en.html) offline in **Settings → About**.
 
-## 帮助与反馈
+## Quick troubleshooting
 
-遇到问题请查看[使用帮助](SUPPORT.md)。反馈时请隐去密钥、验证码和二维码，不要附上备份文件。发现安全问题，请按[安全报告指南](SECURITY.md)私下联系。
+- **Codes are rejected:** Enable automatic date and time on your device and check the algorithm, number of digits and period against the website. Wait for a new code and try again; do not delete your original authenticator before a successful sign-in.
+- **QR scanning does not start:** Open the ordinary web page containing the setup QR code, then open Auri from its toolbar icon. Internal browser pages, extension pages and other protected pages cannot be scanned. Select the entire QR code and its blank margin; Esc cancels.
+- **A code is not filled:** Click the intended input first, then open Auri from the toolbar. Filling cannot reach fields in cross-origin frames or closed shadow roots. If filling fails, paste the copied code manually. Website matching only filters the list; it is not access control.
+- **New devices do not receive keys:** Check that both devices use the same browser, account and extension ID and that extension sync is enabled in the browser. Keep the existing device online for first enrollment and check **Settings → Prefs → Browser sync** on both devices. Versions 0.4.1 and earlier do not support browser sync.
+- **Storage or saving fails:** Close and reopen Auri to load the latest data. Do not uninstall and reinstall it to troubleshoot: that can permanently erase local keys. Use a separate backup or the website's recovery codes if needed.
 
-[MIT 许可证](LICENSE) · [第三方许可声明](public/third-party-notices.txt)
+## Help and feedback
+
+See [Help](SUPPORT.md) if something goes wrong. Remove secret keys, codes and QR codes from reports, and never attach backup files. For security issues, contact us privately using the [security reporting guide](SECURITY.md).
+
+[MIT license](LICENSE) · [Third-party notices](public/third-party-notices.txt)
